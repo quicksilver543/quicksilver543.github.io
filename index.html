@@ -735,7 +735,7 @@ function attachFightConnection(g,conn,initiator){
    g.connected=true;g.status='Fight!';if(m.appearance?.color)g.players[1].color=m.appearance.color;
    try{conn.send({type:'fight-ready',room:g.room,from:S.me.id,mapId:g.mapId,appearance:{color:g.players[0].color}})}catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
    renderFight(g);if(g.connected)runFight(g);
-  }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
+  }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.players[1].color=LS.fightColor||g.players[1].color;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
   else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
   else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
    g.targetPlayers=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';g.round=m.round||1;g.roundWins=Array.isArray(m.roundWins)?m.roundWins:[0,0];g.finished=!!m.finished
@@ -839,7 +839,7 @@ function runFight(g){
     for(let i=0;i<2;i++){
      const p=g.players[i],t=g.targetPlayers[i];if(!p||!t)continue;
      for(const k of ['x','y','vx','vy','aimX','aimY'])if(Number.isFinite(t[k]))p[k]+=(t[k]-p[k])*.32;
-     for(const k of ['hp','face','flash','attack','attackHit','onGround','weapon','ammo','reloadTimer','fireCd'])if(t[k]!==undefined)p[k]=t[k];
+     for(const k of ['hp','face','flash','attack','attackHit','onGround','weapon','ammo','reloadTimer','fireCd','color'])if(t[k]!==undefined)p[k]=t[k];
     }
    }
    drawFight(g);
