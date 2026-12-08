@@ -366,23 +366,30 @@ const tttSeenInvites=new Set();
 function setupTttInvites(){
  if(!S?.me?.id)return Promise.reject(new Error('Sign in before inviting someone to a game.'));
  if(tttInviteChannel&&tttInviteReady)return tttInviteReady;
- const ch=authClient.channel('ttt-invites-'+S.me.id,{config:{private:false,broadcast:{ack:true}}});
+ const ch=authClient.channel('ttt-invites-'+S.me.id);
  tttInviteChannel=ch;
- ch.on('broadcast',{event:'invite'},({payload})=>{
-  if(!payload||payload.to!==S.me.id||payload.from===S.me.id||!payload.room||tttSeenInvites.has(payload.room))return;
-  tttSeenInvites.add(payload.room);
-  dlg('<h2 style="margin:0">⭕ Tic-Tac-Toe invitation</h2><div>'+esc(payload.name||'A friend')+' (@'+esc(payload.username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
-  $('declineTtt').onclick=()=>$('dlg').classList.add('hide');
-  $('acceptTtt').onclick=async()=>{ $('acceptTtt').disabled=true;try{await joinRemoteTtt(payload.room,payload.from,payload.name||payload.username,'O')}catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}};
+ ch.on('postgres_changes',{event:'INSERT',schema:'public',table:'ttt_invites',filter:'recipient_id=eq.'+S.me.id},({new:invite})=>{
+  if(!invite||invite.recipient_id!==S.me.id||!invite.room||tttSeenInvites.has(invite.id))return;
+  tttSeenInvites.add(invite.id);
+  dlg('<h2 style="margin:0">⭕ Tic-Tac-Toe invitation</h2><div>'+esc(invite.sender_name||'A friend')+' (@'+esc(invite.sender_username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
+  $('declineTtt').onclick=async()=>{try{await authClient.from('ttt_invites').update({status:'declined'}).eq('id',invite.id)}catch(e){console.warn(e)}$('dlg').classList.add('hide')};
+  $('acceptTtt').onclick=async()=>{
+   $('acceptTtt').disabled=true;
+   try{
+    const {error}=await authClient.from('ttt_invites').update({status:'accepted'}).eq('id',invite.id);
+    if(error)throw error;
+    await joinRemoteTtt(invite.room,invite.sender_id,invite.sender_name||invite.sender_username,'O');
+   }catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}
+  };
  });
  tttInviteReady=new Promise((resolve,reject)=>{
   let connected=false;
   ch.subscribe((status,err)=>{
    if(status==='SUBSCRIBED'){connected=true;resolve(ch)}
    else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
-    console.error('Tic-Tac-Toe invitation channel:',status,err||'');
+    console.error('Tic-Tac-Toe invitation listener:',status,err||'');
     if(tttInviteChannel===ch){tttInviteChannel=null;tttInviteReady=null}
-    if(!connected)reject(new Error(err?.message||'Could not connect to game invitations. Check that Realtime is enabled.'));
+    if(!connected)reject(new Error(err?.message||'Could not connect to game invitations.'));
    }
   });
  });
@@ -452,21 +459,18 @@ function openGames(){
      const room=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
      await setupTttInvites();
      await joinRemoteTtt(room,c.id,c.name,'X');
-     const payload={room,from:S.me.id,to:c.id,name:S.me.name,username:S.me.user};
-     let sent=false;
-     for(let attempt=0;attempt<5&&!sent;attempt++){
-      if(!tttInviteChannel||!tttRemoteGame)throw new Error('The invitation connection closed. Please try again.');
-      const result=await tttInviteChannel.send({type:'broadcast',event:'invite',payload});
-      if(result!=='ok')throw new Error('Could not send the invitation. Check your connection and try again.');
-      sent=true;
-      if(attempt<4)await new Promise(resolve=>setTimeout(resolve,1200));
-      if(tttRemoteGame?.connected)break;
-      if(attempt<4)sent=false;
-     }
-     if(!tttRemoteGame?.connected){
-      dlg('<div class="gamePanel"><h2 style="margin:0">Invitation sent</h2><div class="sub">Waiting for '+esc(c.name)+' to accept. Make sure their app is open and they are signed in.</div><button class="t" id="cancelInvite">Cancel</button></div>');
-      $('cancelInvite').onclick=()=>{if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
-     }else renderRemoteTtt();
+     const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
+     const statusCh=authClient.channel('ttt-invite-status-'+inviteId);
+     statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
+      if(!tttRemoteGame||tttRemoteGame.room!==room)return;
+      if(row.status==='accepted'){tttRemoteGame.connected=true;renderRemoteTtt()}
+      if(row.status==='declined'){toast(c.name+' declined the game invitation.');if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null}
+     });
+     await new Promise((resolve,reject)=>statusCh.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not listen for the invitation response.'))}));
+     const {error:insertError}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
+     if(insertError)throw insertError;
+     dlg('<div class="gamePanel"><h2 style="margin:0">Invitation sent</h2><div class="sub">Waiting for '+esc(c.name)+' to accept… Keep this app open.</div><button class="t" id="cancelInvite">Cancel</button></div>');
+     $('cancelInvite').onclick=()=>{authClient.removeChannel(statusCh);if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
     }catch(e){
      console.error('Tic-Tac-Toe invite failed:',e);
      dlg('<div class="gamePanel"><h2 style="margin:0">Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button class="t" id="inviteBack">Back</button></div>');
