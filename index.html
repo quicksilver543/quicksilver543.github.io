@@ -714,24 +714,30 @@ function spawnFightFighter(mapId,index,color){const map=FIGHT_MAPS[mapId]||FIGHT
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
  const p1Color=myRole==='P1'?(LS.fightColor||FIGHT_COLORS[0]):FIGHT_COLORS[0],p2Color=myRole==='P2'?(LS.fightColor||FIGHT_COLORS[1]):FIGHT_COLORS[1];
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,p1Color),spawnFightFighter(LS.fightMap||'canyon',1,p2Color)],mapId:LS.fightMap||'canyon',shots:[],status:myRole==='P2'?'Customize your fighter before joining.':'Waiting for '+opponentName+' to accept…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0,targetPlayers:null};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,p1Color),spawnFightFighter(LS.fightMap||'canyon',1,p2Color)],mapId:LS.fightMap||'canyon',shots:[],status:myRole==='P2'?'Customize your fighter before joining.':'Waiting for '+opponentName+' to accept…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0,targetPlayers:null,localReady:false,opponentReady:false};
  platformerRemoteGame=g;
  if(myRole==='P2'){renderFightLobby(g);return}
  renderFight(g);
 }
 function renderFightLobby(g){
  document.body.classList.add('playingFight');
- const colors=FIGHT_COLORS.map(c=>'<button type="button" class="fightColorChoice '+(g.players[1].color===c?'selected':'')+'" data-lobby-color="'+c+'" style="--fighter-color:'+c+'" aria-label="Choose character color"></button>').join('');
- dlg('<div class="fightLobby"><header class="fightLobbyHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Your fighter is ready when you are.</div></div><button id="lobbyLeave" class="fightLeave">Leave</button></header><div class="fightLobbyBody"><section class="fightPreviewPanel"><div class="fightPreviewLabel">YOUR CHARACTER</div><canvas id="fightPreview" width="240" height="260"></canvas><div class="fightPreviewName">Player 2</div><div class="fightSub">Arena selected by Player 1</div></section><aside class="fightCustomize"><section class="fightCustomizeBlock"><h3>Character customization</h3><div class="fightSub">Choose your fighter color.</div><div class="fightColorRow">'+colors+'</div></section><section class="fightCustomizeBlock"><h3>Weapons</h3><div class="fightWeaponBar"><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div></div><div class="fightSub">Weapons will be added here.</div></section><button id="fightReady" class="fightReadyButton">Ready — Join match</button><div id="lobbyStatus" class="fightSub">'+esc(g.status)+'</div></aside></div></div>');
- const cv=$('fightPreview');if(cv){const c=cv.getContext('2d');c.clearRect(0,0,240,260);c.fillStyle='#0f172a';c.fillRect(0,0,240,260);c.fillStyle='#1e293b';c.fillRect(0,205,240,55);drawStickFigure(c,{...g.players[1],x:96,y:112,face:1,aimX:210,aimY:145},g.players[1].color,0)}
- $('dlg').querySelectorAll('[data-lobby-color]').forEach(b=>b.onclick=()=>{g.players[1].color=b.dataset.lobbyColor;LS.fightColor=b.dataset.lobbyColor;renderFightLobby(g)});
- $('lobbyLeave').onclick=()=>{platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('hide');$('dlg').classList.remove('fightFullscreen');$('games').click()};
+ const idx=g.myRole==='P1'?0:1,me=g.players[idx],playerLabel='Player '+(idx+1);
+ const colors=FIGHT_COLORS.map(c=>'<button type="button" class="fightColorChoice '+(me.color===c?'selected':'')+'" data-lobby-color="'+c+'" style="--fighter-color:'+c+'" aria-label="Choose character color"></button>').join('');
+ dlg('<div class="fightLobby"><header class="fightLobbyHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Both players customize before the match.</div></div><button id="lobbyLeave" class="fightLeave">Leave</button></header><div class="fightLobbyBody"><section class="fightPreviewPanel"><div class="fightPreviewLabel">YOUR CHARACTER</div><canvas id="fightPreview" width="240" height="260"></canvas><div class="fightPreviewName">'+playerLabel+'</div><div class="fightSub">'+(g.myRole==='P1'?'You choose the arena.':'Arena: '+(FIGHT_MAPS[g.mapId]?.name||g.mapId))+'</div></section><aside class="fightCustomize"><section class="fightCustomizeBlock"><h3>Character customization</h3><div class="fightSub">Choose your fighter color.</div><div class="fightColorRow">'+colors+'</div></section><section class="fightCustomizeBlock"><h3>Weapons</h3><div class="fightWeaponBar"><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div></div><div class="fightSub">Weapons will be added here.</div></section><button id="fightReady" class="fightReadyButton" '+(g.localReady?'disabled':'')+'>'+(g.localReady?'READY ✓':'READY — JOIN MATCH')+'</button><div id="lobbyStatus" class="fightSub">'+esc(g.status||'Waiting for both players to be ready.')+'</div></aside></div></div>');
+ const cv=$('fightPreview');if(cv){const c=cv.getContext('2d');c.clearRect(0,0,240,260);c.fillStyle='#0f172a';c.fillRect(0,0,240,260);c.fillStyle='#1e293b';c.fillRect(0,205,240,55);drawStickFigure(c,{...me,x:96,y:112,face:1,aimX:210,aimY:145},me.color,0)}
+ $('dlg').querySelectorAll('[data-lobby-color]').forEach(b=>b.onclick=()=>{if(g.localReady)return;me.color=b.dataset.lobbyColor;LS.fightColor=me.color;if(g.channel?.open)try{g.channel.send({type:'fight-customize',room:g.room,from:S.me.id,player:idx,color:me.color})}catch(e){}renderFightLobby(g)});
+ $('lobbyLeave').onclick=()=>{if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('hide');$('dlg').classList.remove('fightFullscreen');$('games').click()};
  $('fightReady').onclick=()=>{
-  if(!peer||!peer.open){$('lobbyStatus').textContent='Connection service is not ready. Refresh and try again.';return}
-  $('fightReady').disabled=true;$('fightReady').textContent='Connecting…';g.status='Connecting to '+g.opponentName+'…';
-  try{const conn=peer.connect(PID(g.opponentUsername),{reliable:true,serialization:'json'});if(!conn)throw new Error('Could not create the game connection.');attachFightConnection(g,conn,true)}
-  catch(e){g.status='Could not connect: '+(e.message||'connection error');renderFightLobby(g)}
+  if(!g.channel?.open){if(g.myRole==='P1'){$('lobbyStatus').textContent='Waiting for Player 2 to connect.';return}if(!peer||!peer.open){$('lobbyStatus').textContent='Connection service is not ready. Refresh and try again.';return}try{const conn=peer.connect(PID(g.opponentUsername),{reliable:true,serialization:'json'});if(!conn)throw new Error('Could not create the game connection.');attachFightConnection(g,conn,true);$('fightReady').disabled=true;$('fightReady').textContent='CONNECTING…'}catch(e){$('lobbyStatus').textContent='Could not connect: '+(e.message||'connection error')}return}
+  g.localReady=true;g.status='You are ready. Waiting for the other player…';try{g.channel.send({type:'fight-player-ready',room:g.room,from:S.me.id})}catch(e){g.localReady=false;g.status='Could not send ready status.'}
+  renderFightLobby(g);if(g.myRole==='P1'&&g.opponentReady)startRemoteFight(g);
  };
+}
+function startRemoteFight(g){
+ if(g.started||!g.localReady||!g.opponentReady||!g.channel?.open)return;
+ g.started=true;g.connected=true;g.status='Fight!';
+ if(g.myRole==='P1'){try{g.channel.send({type:'fight-start',room:g.room,from:S.me.id,mapId:g.mapId,players:g.players})}catch(e){g.status='Could not start match.';g.started=false;renderFightLobby(g);return}runFight(g)}
+ else {renderFight(g);runFight(g)}
 }
 function attachFightConnection(g,conn,initiator){
  if(!conn){g.status='Could not create the game connection.';renderFight(g);return}
@@ -745,10 +751,13 @@ function attachFightConnection(g,conn,initiator){
  conn.on('data',m=>{
   if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
   if(m.type==='fight-join'&&g.myRole==='P1'){
-   g.connected=true;g.status='Fight!';if(m.appearance?.color)g.players[1].color=m.appearance.color;
-   try{conn.send({type:'fight-ready',room:g.room,from:S.me.id,mapId:g.mapId,appearance:{color:g.players[0].color}})}catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
-   renderFight(g);if(g.connected)runFight(g);
-  }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.players[1].color=LS.fightColor||g.players[1].color;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
+   g.connected=true;g.status='Both players customize before the match.';if(m.appearance?.color)g.players[1].color=m.appearance.color;
+   try{conn.send({type:'fight-lobby',room:g.room,from:S.me.id,mapId:g.mapId,appearance:{color:g.players[0].color}})}catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
+   renderFightLobby(g);
+  }else if(m.type==='fight-lobby'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.connected=true;g.status='Customize your fighter, then get ready.';renderFightLobby(g)}
+  else if(m.type==='fight-customize'){const i=m.player===0?0:1;if(FIGHT_COLORS.includes(m.color))g.players[i].color=m.color;if(!g.started)renderFightLobby(g)}
+  else if(m.type==='fight-player-ready'){g.opponentReady=true;g.status='Opponent is ready.';if(g.myRole==='P1'&&g.localReady)startRemoteFight(g);else if(!g.started)renderFightLobby(g)}
+  else if(m.type==='fight-start'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(Array.isArray(m.players))g.players=m.players;g.opponentReady=true;g.localReady=true;g.started=true;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
   else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
   else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
    g.targetPlayers=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';g.round=m.round||1;g.roundWins=Array.isArray(m.roundWins)?m.roundWins:[0,0];g.finished=!!m.finished
