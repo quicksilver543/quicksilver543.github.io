@@ -773,7 +773,7 @@ function platformer(){
  const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
  if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=()=>{const b=$('dlg');b.classList.add('hide');$('games').click()};return}
  dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Online Platform Fighter</h2><div class="sub">Choose a friend to invite. They must be online in the app.</div><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');
- $('gameBack').onclick=menu;
+ $('gameBack').onclick=()=>$('games').click();
  $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.onclick=async()=>{
   const c=contacts.find(x=>String(x.id)===String(b.dataset.fightInvite));if(!c)return;
   b.disabled=true;
