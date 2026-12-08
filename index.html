@@ -407,23 +407,21 @@ async function joinRemoteTtt(room,opponentId,opponentName,myMark){
  });
  ch.on('broadcast',{event:'restart'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.board=Array(9).fill('');tttRemoteGame.turn='X';renderRemoteTtt()}});
  ch.on('broadcast',{event:'ready'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.connected=true;tttRemoteGame.status='Playing';renderRemoteTtt()}});
- $('dlg').classList.add('hide');
  renderRemoteTtt();
- await new Promise((resolve,reject)=>{
-  let settled=false;
-  const timer=setTimeout(()=>{if(!settled){settled=true;reject(new Error('The game room is taking too long to connect. Please leave and try again.'))}},12000);
-  ch.subscribe(status=>{
-   if(status==='SUBSCRIBED'&&!settled){settled=true;clearTimeout(timer);resolve()}
-   if((status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED')&&!settled){settled=true;clearTimeout(timer);reject(new Error('Could not connect to the game room ('+status+'). Please try again.'))}
-  });
+ ch.subscribe(async status=>{
+  const g=tttRemoteGame;if(!g||g.room!==room)return;
+  if(status==='SUBSCRIBED'){
+   if(myMark==='O'){
+    g.connected=true;g.status='Playing';renderRemoteTtt();
+    const result=await ch.send({type:'broadcast',event:'ready',payload:{from:S.me.id}});
+    if(result!=='ok'){g.connected=false;g.status='Connected, but could not notify opponent';renderRemoteTtt()}
+   }else{
+    g.status='Waiting for '+opponentName+' to accept…';renderRemoteTtt();
+   }
+  }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+   g.connected=false;g.status='Connection failed ('+status+'). Leave and try again.';renderRemoteTtt();
+  }
  });
- if(!tttRemoteGame||tttRemoteGame.room!==room)return;
- if(myMark==='O'){
-  tttRemoteGame.connected=true;tttRemoteGame.status='Playing';
-  const result=await ch.send({type:'broadcast',event:'ready',payload:{from:S.me.id}});
-  if(result!=='ok')throw new Error('Connected to the room, but could not notify the other player.');
- }
- renderRemoteTtt();
 }
 function renderRemoteTtt(){
  const g=tttRemoteGame;if(!g)return;
@@ -479,14 +477,14 @@ function openGames(){
      const statusCh=authClient.channel('ttt-invite-status-'+inviteId);
      statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
       if(!tttRemoteGame||tttRemoteGame.room!==room)return;
-      if(row.status==='accepted'){tttRemoteGame.connected=true;renderRemoteTtt()}
+      if(row.status==='accepted'){tttRemoteGame.status='Accepted — connecting to opponent…';renderRemoteTtt()}
       if(row.status==='declined'){toast(c.name+' declined the game invitation.');if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null}
      });
      await new Promise((resolve,reject)=>statusCh.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not listen for the invitation response.'))}));
      const {error:insertError}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
      if(insertError)throw insertError;
-     dlg('<div class="gamePanel"><h2 style="margin:0">Invitation sent</h2><div class="sub">Waiting for '+esc(c.name)+' to accept… Keep this app open.</div><button class="t" id="cancelInvite">Cancel</button></div>');
-     $('cancelInvite').onclick=()=>{authClient.removeChannel(statusCh);if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
+     tttRemoteGame.status='Waiting for '+c.name+' to accept…';renderRemoteTtt();
+     const cancelBtn=$('dlg').querySelector('#leaveRemote');if(cancelBtn)cancelBtn.onclick=()=>{authClient.removeChannel(statusCh);if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
     }catch(e){
      console.error('Tic-Tac-Toe invite failed:',e);
      dlg('<div class="gamePanel"><h2 style="margin:0">Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button class="t" id="inviteBack">Back</button></div>');
