@@ -549,14 +549,14 @@ function submitRemoteGuess(){
  const n=Number($('guessAttempt')?.value);
  if(!Number.isInteger(n)||n<1||n>100){$('guessStatus').textContent='Enter a whole number from 1 to 100.';return}
  try{g.channel.send({type:'guess-attempt',room:g.room,from:S.me.id,guess:n})}catch(e){g.status='Could not send guess: '+(e.message||'connection error');renderRemoteGuess();return}
- g.status='Guess '+n+' sent. Waiting for Player 1…';renderRemoteGuess();
+ g.phase='waiting-hint';g.status='Guess '+n+' sent. Waiting for Player 1…';renderRemoteGuess();
 }
 function renderRemoteGuess(){
  const g=guessRemoteGame;if(!g)return;
  const history=g.history.map(x=>'<div class="sub">Guess '+x.guess+' — '+(x.hint==='correct'?'Correct!':x.hint==='higher'?'Higher':'Lower')+'</div>').join('');
  let controls='';
- if(g.myRole==='P1'&&g.phase==='setup'&&g.connected)controls='<div class="sub">Choose a secret number. Player 2 will not see it.</div><input id="guessSecret" type="number" min="1" max="100" placeholder="Secret number (1–100)"><button id="startGuess">Start game</button>';
- else if(g.myRole==='P2'&&g.phase==='playing')controls='<div class="sub">Guess the secret number (1–100).</div><input id="guessAttempt" type="number" min="1" max="100" placeholder="Your guess"><button id="sendGuess">Guess</button>';
+ if(g.myRole==='P1'&&g.phase==='setup'&&g.connected)controls='<div class="sub">Choose a secret number. Player 2 will not see it.</div><input id="guessSecret" type="number" min="1" max="100" placeholder="Secret number (1–100)"><button id="startGuess">Start game</button><div id="guessStatus" class="sub"></div>';
+ else if(g.myRole==='P2'&&g.phase==='playing')controls='<div class="sub">Guess the secret number (1–100).</div><input id="guessAttempt" type="number" min="1" max="100" placeholder="Your guess"><button id="sendGuess">Guess</button><div id="guessStatus" class="sub"></div>';
  else if(g.myRole==='P1'&&g.pendingGuess!==null)controls='<div class="sub">Your secret number is hidden from Player 2. Respond truthfully:</div><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="guessHigher">Higher</button><button id="guessLower">Lower</button><button id="guessCorrect">Correct</button></div>';
  else if(g.phase==='done')controls='<div class="sub">Round finished.</div>';
  dlg('<div class="gamePanel"><h2 style="margin:0">🔢 Guess the Number · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · You are Player '+(g.myRole==='P1'?'1':'2')+'</div><div style="text-align:center;font-weight:600;margin:12px 0">'+esc(g.status)+'</div>'+controls+'<div style="margin-top:12px">'+history+'</div><button class="t" id="leaveGuess">Leave game</button></div>');
