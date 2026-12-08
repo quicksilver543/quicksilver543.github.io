@@ -746,7 +746,7 @@ function attachFightConnection(g,conn,initiator){
   if(platformerRemoteGame!==g)return;
   if(initiator){g.status='Joining game…';try{conn.send({type:'fight-join',room:g.room,from:S.me.id,appearance:{color:LS.fightColor||FIGHT_COLORS[0]}})}catch(e){g.status='Could not send join request: '+(e.message||'connection error')}}
   else g.status='Connection opened — confirming player…';
-  renderFight(g);
+  if(g.myRole==='P2'&&!g.started)renderFightLobby(g);else if(!g.started)renderFight(g);
  });
  conn.on('data',m=>{
   if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
