@@ -361,7 +361,7 @@ async function send(){const t=$('inp').value.trim();if(!t)return;const u=cur;let
 setInterval(()=>{if(cur&&$('st'))drawMsgs()},4000);
 const dlg=h=>{$('dlg').innerHTML=`<div class="card">${h}</div>`;$('dlg').classList.remove('hide');$('dlg').onclick=e=>{if(e.target.id==='dlg')$('dlg').classList.add('hide')}};
 
-let tttInviteChannel=null,tttRemoteRoom=null,tttRemoteGame=null;
+let tttInviteChannel=null,tttInviteReady=null,tttRemoteRoom=null,tttRemoteGame=null;
 async function setupTttInvites(){
  if(!S?.me?.id||tttInviteChannel)return;
  tttInviteChannel=authClient.channel('ttt-invites-'+S.me.id);
@@ -371,12 +371,12 @@ async function setupTttInvites(){
   $('declineTtt').onclick=()=>$('dlg').classList.add('hide');
   $('acceptTtt').onclick=async()=>{ $('acceptTtt').disabled=true;try{await joinRemoteTtt(payload.room,payload.from,payload.name||payload.username,'O')}catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}};
  });
- tttInviteChannel.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Tic-Tac-Toe invite channel unavailable')});
+ tttInviteReady=new Promise((resolve,reject)=>{tttInviteChannel.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not connect to game invitations.'))})});
 }
 async function joinRemoteTtt(room,opponentId,opponentName,myMark){
  if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);
  const ch=authClient.channel('ttt-room-'+room);
- tttRemoteRoom=ch;tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Playing'};
+ tttRemoteRoom=ch;tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Playing',channel:ch};
  ch.on('broadcast',{event:'move'},({payload})=>{
   const g=tttRemoteGame;if(!g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
   if(payload.mark!==g.turn||!Number.isInteger(payload.cell)||payload.cell<0||payload.cell>8||g.board[payload.cell])return;
@@ -434,9 +434,8 @@ function openGames(){
     b.disabled=true;$('inviteStatus').textContent='Connecting…';
     try{
      const room=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
-     const ch=authClient.channel('ttt-room-'+room);tttRemoteRoom=ch;
-     await new Promise((resolve,reject)=>{ch.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not open a game room.'))})});
-     tttRemoteGame={room,opponentId:c.id,opponentName:c.name,myMark:'X',board:Array(9).fill(''),turn:'X',channel:ch};
+     await tttInviteReady;
+     await joinRemoteTtt(room,c.id,c.name,'X');
      const invite=await tttInviteChannel.send({type:'broadcast',event:'invite',payload:{room,from:S.me.id,to:c.id,name:S.me.name,username:S.me.user}});
      if(invite!=='ok')throw new Error('Could not send the invitation. Make sure your friend is online.');
      $('inviteStatus').textContent='Invitation sent to '+c.name+'. Waiting for them to accept…';
