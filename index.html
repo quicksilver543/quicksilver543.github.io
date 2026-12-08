@@ -233,7 +233,7 @@ async function loadMyProfile(){
  if(error){console.warn('Profile could not be loaded',error);return}
  if(data){S.me.name=data.display_name||S.me.user;S.me.bio=data.bio||'';S.me.avatarEmoji=data.avatar_emoji||'🙂';S.me.avatarColor=data.avatar_color||'#64748b';profileCache[data.id]=data;save();$('me').textContent=S.me.avatarEmoji;$('me').style.background=S.me.avatarColor;$('mn').textContent=S.me.name;render()}
 }
-function start(){$('login').classList.add('hide');$('app').classList.remove('hide');setupTttInvites();
+function start(){$('login').classList.add('hide');$('app').classList.remove('hide');setupTttInvites().catch(e=>console.warn('Game invitations are not connected yet:',e));
  $('me').textContent=S.me.avatarEmoji||S.me.name[0].toUpperCase();$('me').style.background=S.me.avatarColor||'';$('mn').textContent=S.me.name;$('mu').textContent='@'+S.me.user+' · syncing messages…';render();
  loadMyProfile();hydrateContacts();setupMessaging();syncAllMessages();syncGroups();
  loadPeer(()=>{
