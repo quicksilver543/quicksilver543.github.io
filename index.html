@@ -395,33 +395,46 @@ function setupTttInvites(){
  });
  return tttInviteReady;
 }
-async function joinRemoteTtt(room,opponentId,opponentName,myMark){
- if(tttRemoteRoom)await authClient.removeChannel(tttRemoteRoom);
- const ch=authClient.channel('ttt-room-'+room,{config:{private:false,broadcast:{ack:true}}});
- tttRemoteRoom=ch;
- tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Connecting…',channel:ch,connected:false};
- ch.on('broadcast',{event:'move'},({payload})=>{
-  const g=tttRemoteGame;if(!g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
-  if(payload.mark!==g.turn||!Number.isInteger(payload.cell)||payload.cell<0||payload.cell>8||g.board[payload.cell])return;
-  g.board[payload.cell]=payload.mark;g.turn=payload.mark==='X'?'O':'X';renderRemoteTtt();
- });
- ch.on('broadcast',{event:'restart'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.board=Array(9).fill('');tttRemoteGame.turn='X';renderRemoteTtt()}});
- ch.on('broadcast',{event:'ready'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.connected=true;tttRemoteGame.status='Playing';renderRemoteTtt()}});
+function joinRemoteTtt(room,opponentId,opponentName,myMark){
+ // Never wait for an old room to close before showing the new game.
+ const oldRoom=tttRemoteRoom;
+ tttRemoteRoom=null;
+ if(oldRoom){try{authClient.removeChannel(oldRoom).catch(e=>console.warn('Old Tic-Tac-Toe room cleanup:',e))}catch(e){console.warn(e)}}
+ const g={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Starting game…',channel:null,connected:false};
+ tttRemoteGame=g;
+ // Render first: the board must not depend on Realtime connecting successfully.
  renderRemoteTtt();
- ch.subscribe(async status=>{
-  const g=tttRemoteGame;if(!g||g.room!==room)return;
-  if(status==='SUBSCRIBED'){
-   if(myMark==='O'){
-    g.connected=true;g.status='Playing';renderRemoteTtt();
-    const result=await ch.send({type:'broadcast',event:'ready',payload:{from:S.me.id}});
-    if(result!=='ok'){g.connected=false;g.status='Connected, but could not notify opponent';renderRemoteTtt()}
-   }else{
-    g.status='Waiting for '+opponentName+' to accept…';renderRemoteTtt();
+ try{
+  const ch=authClient.channel('ttt-room-'+room,{config:{broadcast:{ack:true}}});
+  g.channel=ch;tttRemoteRoom=ch;
+  ch.on('broadcast',{event:'move'},({payload})=>{
+   if(tttRemoteGame!==g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
+   if(payload.mark!==g.turn||!Number.isInteger(payload.cell)||payload.cell<0||payload.cell>8||g.board[payload.cell])return;
+   g.board[payload.cell]=payload.mark;g.turn=payload.mark==='X'?'O':'X';renderRemoteTtt();
+  });
+  ch.on('broadcast',{event:'restart'},({payload})=>{
+   if(tttRemoteGame===g&&payload?.from===g.opponentId){g.board=Array(9).fill('');g.turn='X';renderRemoteTtt()}
+  });
+  ch.on('broadcast',{event:'ready'},({payload})=>{
+   if(tttRemoteGame===g&&payload?.from===g.opponentId){g.connected=true;g.status='Playing';renderRemoteTtt()}
+  });
+  ch.subscribe(async status=>{
+   if(tttRemoteGame!==g)return;
+   if(status==='SUBSCRIBED'){
+    if(myMark==='O'){
+     g.connected=true;g.status='Playing';renderRemoteTtt();
+     try{const result=await ch.send({type:'broadcast',event:'ready',payload:{from:S.me.id}});
+      if(result!=='ok'){g.connected=false;g.status='Connected, but could not notify opponent';renderRemoteTtt()}
+     }catch(e){g.connected=false;g.status='Could not notify opponent: '+(e.message||'connection error');renderRemoteTtt()}
+    }else{g.status='Waiting for '+opponentName+' to accept…';renderRemoteTtt()}
+   }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+    g.connected=false;g.status='Game connection failed ('+status+'). The board is still open; leave and retry.';renderRemoteTtt();
    }
-  }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
-   g.connected=false;g.status='Connection failed ('+status+'). Leave and try again.';renderRemoteTtt();
-  }
- });
+  });
+ }catch(e){
+  console.error('Tic-Tac-Toe room setup failed:',e);
+  g.connected=false;g.status='Could not start game connection: '+(e.message||'unknown error');renderRemoteTtt();
+ }
 }
 function renderRemoteTtt(){
  const g=tttRemoteGame;if(!g)return;
