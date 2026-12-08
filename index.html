@@ -371,7 +371,7 @@ function setupTttInvites(){
  ch.on('postgres_changes',{event:'INSERT',schema:'public',table:'ttt_invites',filter:'recipient_id=eq.'+S.me.id},({new:invite})=>{
   if(!invite||invite.recipient_id!==S.me.id||!invite.room||tttSeenInvites.has(invite.id))return;
   tttSeenInvites.add(invite.id);
-  const isGuess=invite.room.startsWith('guess-');
+  const isGuess=String(invite.room||'').trim().toLowerCase().startsWith('guess');
   dlg('<h2 style="margin:0">'+(isGuess?'🔢 Guess the Number invitation':'⭕ Tic-Tac-Toe invitation')+'</h2><div>'+esc(invite.sender_name||'A friend')+' (@'+esc(invite.sender_username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
   $('declineTtt').onclick=async()=>{try{await authClient.from('ttt_invites').update({status:'declined'}).eq('id',invite.id)}catch(e){console.warn(e)}$('dlg').classList.add('hide')};
   $('acceptTtt').onclick=async()=>{
