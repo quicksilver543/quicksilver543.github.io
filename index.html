@@ -692,18 +692,37 @@ function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  platformerRemoteGame=g;renderFight(g);
  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderFight(g);return}
  if(myRole==='P2'){
-  const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});
-  attachFightConnection(g,conn,true);
+  try{
+   const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});
+   if(!conn)throw new Error('Could not create the game connection.');
+   attachFightConnection(g,conn,true);
+  }catch(e){g.connected=false;g.status='Could not connect: '+(e.message||'connection error');renderFight(g)}
  }else{g.status='Waiting for '+opponentName+' to accept…';renderFight(g)}
 }
 function attachFightConnection(g,conn,initiator){
+ if(!conn){g.status='Could not create the game connection.';renderFight(g);return}
  g.channel=conn;
- conn.on('open',()=>{if(platformerRemoteGame!==g)return;g.connected=true;g.status='Fight!';if(initiator)conn.send({type:'fight-join',room:g.room,from:S.me.id});renderFight(g);runFight(g)});
- conn.on('data',m=>{if(platformerRemoteGame!==g||!m||m.room!==g.room)return;
-  if(m.type==='fight-join'&&g.myRole==='P1'&&m.from===g.opponentId){g.connected=true;g.status='Fight!';conn.send({type:'fight-ready',room:g.room,from:S.me.id});renderFight(g);runFight(g)}
-  else if(m.type==='fight-ready'&&g.myRole==='P2'){g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
-  else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
-  else if(m.type==='fight-state'&&g.myRole==='P2'){g.players=m.players;g.shots=m.shots||[];g.status=m.status||'Fight!';drawFight(g)}
+ conn.on('open',()=>{
+  if(platformerRemoteGame!==g)return;
+  if(initiator){
+   g.status='Joining game…';
+   try{conn.send({type:'fight-join',room:g.room,from:S.me.id})}
+   catch(e){g.status='Could not send join request: '+(e.message||'connection error')}
+  }else{g.status='Connection opened — confirming player…'}
+  renderFight(g);
+ });
+ conn.on('data',m=>{if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
+  if(m.type==='fight-join'&&g.myRole==='P1'){
+   g.connected=true;g.status='Fight!';
+   try{conn.send({type:'fight-ready',room:g.room,from:S.me.id})}
+   catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
+   renderFight(g);if(g.connected)runFight(g);
+  }else if(m.type==='fight-ready'&&g.myRole==='P2'){
+   g.connected=true;g.status='Fight!';renderFight(g);runFight(g);
+  }else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
+  else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
+   g.players=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';drawFight(g)
+  }
  });
  conn.on('close',()=>{if(platformerRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected.';cancelAnimationFrame(g.raf);renderFight(g)});
  conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';renderFight(g)}});
@@ -752,7 +771,7 @@ function runFight(g){
 }
 function platformer(){
  const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
- if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=menu;return}
+ if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=()=>{const b=$('dlg');b.classList.add('hide');$('games').click()};return}
  dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Online Platform Fighter</h2><div class="sub">Choose a friend to invite. They must be online in the app.</div><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');
  $('gameBack').onclick=menu;
  $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.onclick=async()=>{
