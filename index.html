@@ -745,19 +745,19 @@ function attachFightConnection(g,conn,initiator){
 function fightInput(e,down,g){
  const map={KeyA:'left',KeyD:'right',KeyW:'jump'};
  if(map[e.code]){g.keys[map[e.code]]=down;e.preventDefault()}
- if(down&&e.code==='KeyF'){g.keys.swordToggle=(g.keys.swordToggle||0)+1;e.preventDefault()}
- if(down&&e.code==='KeyG'){g.keys.gunToggle=(g.keys.gunToggle||0)+1;e.preventDefault()}
+ if(down&&!e.repeat&&e.code==='KeyF'){g.keys.swordToggle=(g.keys.swordToggle||0)+1;e.preventDefault()}
+ if(down&&!e.repeat&&e.code==='KeyG'){g.keys.gunToggle=(g.keys.gunToggle||0)+1;e.preventDefault()}
 }
 function renderFight(g){
  document.body.classList.add('playingFight');
  dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+'WASD move/jump · F sword mode · G blaster mode · Aim with mouse · Left click attack/fire · Right click reload'+' <span>Blaster has a 32-shot magazine</span></footer></div>');
  $('dlg').classList.add('fightFullscreen');
- $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('fightFullscreen');$('dlg').classList.add('hide')};
+ $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);window.removeEventListener('mousemove',g.mouseMove);window.removeEventListener('mousedown',g.mouseDown);window.removeEventListener('mouseup',g.mouseUp);window.removeEventListener('contextmenu',g.contextMenu);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('fightFullscreen');$('dlg').classList.add('hide')};
  if(g.keyDown)window.removeEventListener('keydown',g.keyDown);if(g.keyUp)window.removeEventListener('keyup',g.keyUp);
  if(g.mouseMove)window.removeEventListener('mousemove',g.mouseMove);if(g.mouseDown)window.removeEventListener('mousedown',g.mouseDown);if(g.mouseUp)window.removeEventListener('mouseup',g.mouseUp);if(g.contextMenu)window.removeEventListener('contextmenu',g.contextMenu);
  g.keyDown=e=>fightInput(e,true,g);g.keyUp=e=>fightInput(e,false,g);
  g.mouseMove=e=>{const cv=$('fightCanvas');if(!cv)return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*FIGHT_W/r.width,y=(e.clientY-r.top)*FIGHT_H/r.height;g.keys.aim={x:x+(g.camera||0),y};};
- g.mouseDown=e=>{if(e.button===0){g.keys.fire=true;e.preventDefault()}if(e.button===2){g.keys.reloadCount=(g.keys.reloadCount||0)+1;e.preventDefault()}};
+ g.mouseDown=e=>{if(e.target?.id!=='fightCanvas')return;if(e.button===0){g.keys.fire=true;e.preventDefault()}if(e.button===2){g.keys.reloadCount=(g.keys.reloadCount||0)+1;e.preventDefault()}};
  g.mouseUp=e=>{if(e.button===0)g.keys.fire=false;};g.contextMenu=e=>{if($('fightCanvas'))e.preventDefault()};
  window.addEventListener('keydown',g.keyDown);window.addEventListener('keyup',g.keyUp);window.addEventListener('mousemove',g.mouseMove);window.addEventListener('mousedown',g.mouseDown);window.addEventListener('mouseup',g.mouseUp);window.addEventListener('contextmenu',g.contextMenu);
  drawFight(g);
@@ -812,7 +812,7 @@ function runFight(g){
     if(k.aim){p.aimX=k.aim.x;p.aimY=k.aim.y;const dx=p.aimX-(p.x+18);if(Math.abs(dx)>4)p.face=dx>0?1:-1}
     if((k.reloadCount||0)!==(p.reloadSeen||0)){p.reloadSeen=k.reloadCount||0;if(p.weapon==='gun'&&p.ammo<32&&p.reloadTimer===0)p.reloadTimer=45}
     if(p.reloadTimer>0){p.reloadTimer--;if(p.reloadTimer===0)p.ammo=32}
-    if(k.fire&&p.weapon==='sword'&&p.attack<=0){p.attack=9;p.attackHit=false}
+    if(k.fire&&!p.fireWasDown&&p.weapon==='sword'&&p.attack<=0){p.attack=9;p.attackHit=false}p.fireWasDown=!!k.fire;
     if(k.fire&&p.weapon==='gun'&&p.fireCd<=0&&p.ammo>0&&p.reloadTimer===0){const a=Math.atan2((p.aimY??(p.y+35))-(p.y+36),(p.aimX??(p.x+p.face*180))-(p.x+18));g.shots.push({x:p.x+18+Math.cos(a)*32,y:p.y+36+Math.sin(a)*20,vx:Math.cos(a)*14,vy:Math.sin(a)*14,owner:i});p.ammo--;p.fireCd=6}
     p.fireCd=Math.max(0,p.fireCd-1);
     p.x=Math.max(0,Math.min(FIGHT_WORLD-40,p.x+p.vx));p.vy=Math.min(16,p.vy+.68);p.y+=p.vy;p.onGround=false;
