@@ -490,7 +490,7 @@ let guessRemoteGame=null,guessRemoteRoom=null;
 let rpsRemoteGame=null,rpsRemoteRoom=null;
 function joinRemoteRps(room,opponentId,opponentUsername,opponentName,myRole){
  if(rpsRemoteRoom){try{rpsRemoteRoom.close()}catch(e){}}
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,choice:null,opponentChoice:null,phase:'waiting',status:'Waiting for '+opponentName+'…'};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,choice:null,pendingChoice:null,opponentChoice:null,phase:'waiting',status:'Waiting for '+opponentName+'…'};
  rpsRemoteGame=g;renderRemoteRps();
  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderRemoteRps();return}
  if(myRole==='P2'){try{const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});if(!conn)throw new Error('Could not create the game connection.');attachRpsDataConnection(g,conn,true);rpsRemoteRoom=conn}catch(e){g.status='Could not connect: '+(e.message||'connection error');renderRemoteRps()}}
@@ -508,27 +508,34 @@ function attachRpsDataConnection(g,conn,initiator){
   if(m.type==='rps-ready'&&g.myRole==='P2'&&m.room===g.room&&m.from===g.opponentId){g.connected=true;g.status='Connected — choose your move!';renderRemoteRps();return}
   if(!g.connected||m.room!==g.room||m.from!==g.opponentId)return;
   if(m.type==='rps-choice'&&['Rock','Paper','Scissors'].includes(m.choice)&&!g.opponentChoice){g.opponentChoice=m.choice;g.phase='reveal';g.status='Both players have chosen!';renderRemoteRps()}
-  else if(m.type==='rps-redo'){g.choice=null;g.opponentChoice=null;g.phase='playing';g.status='New round! Choose your move.';renderRemoteRps()}
+  else if(m.type==='rps-redo'){g.choice=null;g.pendingChoice=null;g.opponentChoice=null;g.phase='playing';g.status='New round! Choose your move.';renderRemoteRps()}
  });
  conn.on('close',()=>{if(rpsRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected. Leave and invite again.';renderRemoteRps()});
  conn.on('error',e=>{if(rpsRemoteGame!==g)return;g.connected=false;g.status='Game connection error: '+(e.message||'please retry');renderRemoteRps()});
  if(conn.open&&initiator){try{conn.send({type:'rps-join',room:g.room,from:S.me.id});g.status='Joining game…';renderRemoteRps()}catch(e){g.status='Could not join: '+(e.message||'connection error');renderRemoteRps()}}
 }
 function chooseRemoteRps(choice){
- const g=rpsRemoteGame;if(!g||!g.connected||g.choice||!g.channel||!g.channel.open)return;
- g.choice=choice;g.phase='chosen';g.status='You chose '+choice+'. Waiting for your friend…';
- try{g.channel.send({type:'rps-choice',room:g.room,from:S.me.id,choice})}catch(e){g.choice=null;g.status='Could not send your choice: '+(e.message||'connection error')}
+ const g=rpsRemoteGame;if(!g||!g.connected||g.choice)return;
+ g.pendingChoice=choice;g.status='Selected '+choice+'. You can change it before confirming.';
+ renderRemoteRps();
+}
+function confirmRemoteRps(){
+ const g=rpsRemoteGame;if(!g||!g.connected||g.choice||!g.pendingChoice||!g.channel||!g.channel.open)return;
+ const choice=g.pendingChoice;
+ try{g.channel.send({type:'rps-choice',room:g.room,from:S.me.id,choice});g.choice=choice;g.pendingChoice=null;g.phase='chosen';g.status='You locked in '+choice+'. Waiting for your friend…'}
+ catch(e){g.status='Could not send your choice: '+(e.message||'connection error')}
  renderRemoteRps();
 }
 function renderRemoteRps(){
  const g=rpsRemoteGame;if(!g)return;
  const icons={Rock:'✊',Paper:'✋',Scissors:'✌️'};
  const result=g.choice&&g.opponentChoice?(g.choice===g.opponentChoice?'tie':(g.choice==='Rock'&&g.opponentChoice==='Scissors')||(g.choice==='Paper'&&g.opponentChoice==='Rock')||(g.choice==='Scissors'&&g.opponentChoice==='Paper')?'win':'lose'):null;
- const status=!g.connected?g.status:result==='tie'?'It’s a tie!':result==='win'?'You win! 🎉':result==='lose'?g.opponentName+' wins!':g.choice?'✅ Locked in: '+icons[g.choice]+' '+g.choice+' — waiting for '+g.opponentName+'…':'Choose your move. Your choice stays hidden until both players pick.';
- const choices='<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:20px 0">'+Object.keys(icons).map(k=>'<button class="gameAction" data-rps-online="'+k+'" style="font-size:44px;min-width:88px;min-height:88px;'+(g.choice===k?'background:#d1fae5;border:3px solid #059669;box-shadow:0 0 0 4px #05966933;transform:scale(1.08);':'')+'" '+(!g.connected||g.choice||result?'disabled':'')+'>'+icons[k]+'</button>').join('')+'</div>';
+ const status=!g.connected?g.status:result==='tie'?'It’s a tie!':result==='win'?'You win! 🎉':result==='lose'?g.opponentName+' wins!':g.choice?'✅ Locked in: '+icons[g.choice]+' '+g.choice+' — waiting for '+g.opponentName+'…':g.pendingChoice?'Selected: '+icons[g.pendingChoice]+' '+g.pendingChoice+' — you can still change it.':'Choose a move, then confirm it. Your choice stays hidden until both players lock in.';
+ const choices='<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:20px 0">'+Object.keys(icons).map(k=>'<button class="gameAction" data-rps-online="'+k+'" style="font-size:44px;min-width:88px;min-height:88px;'+(g.pendingChoice===k?'background:#d1fae5;border:3px solid #059669;box-shadow:0 0 0 4px #05966933;transform:scale(1.08);':'')+'" '+(!g.connected||g.choice||result?'disabled':'')+'>'+icons[k]+'</button>').join('')+'</div>';
  const reveal=result?'<div style="display:flex;justify-content:center;gap:22px;text-align:center;margin:14px 0"><div><div style="font-size:42px">'+icons[g.choice]+'</div><b>You</b><div>'+g.choice+'</div></div><div><div style="font-size:42px">'+icons[g.opponentChoice]+'</div><b>'+esc(g.opponentName)+'</b><div>'+g.opponentChoice+'</div></div></div>':'';
- dlg('<div class="gamePanel"><h2 style="margin:0">✊ Rock Paper Scissors · Online</h2><div class="sub">Playing '+esc(g.opponentName)+'</div>'+choices+'<div style="text-align:center;font-weight:600;min-height:42px">'+esc(status)+'</div>'+reveal+(result==='tie'?'<button class="gameAction" id="rpsRedo">Redo</button>':'')+'<button class="t" id="leaveRps">Leave game</button></div>');
+ dlg('<div class="gamePanel"><h2 style="margin:0">✊ Rock Paper Scissors · Online</h2><div class="sub">Playing '+esc(g.opponentName)+'</div>'+choices+(g.pendingChoice&&!g.choice&&!result?'<button class="gameAction" id="rpsConfirmOnline">Confirm choice</button>':'')+'<div style="text-align:center;font-weight:600;min-height:42px">'+esc(status)+'</div>'+reveal+(result==='tie'?'<button class="gameAction" id="rpsRedo">Redo</button>':'')+'<button class="t" id="leaveRps">Leave game</button></div>');
  $('dlg').querySelectorAll('[data-rps-online]').forEach(b=>b.onclick=()=>chooseRemoteRps(b.dataset.rpsOnline));
+ if($('rpsConfirmOnline'))$('rpsConfirmOnline').onclick=confirmRemoteRps;
  if($('rpsRedo'))$('rpsRedo').onclick=()=>{if(!g.channel||!g.channel.open)return;try{g.channel.send({type:'rps-redo',room:g.room,from:S.me.id});g.choice=null;g.opponentChoice=null;g.phase='playing';g.status='New round! Choose your move.';renderRemoteRps()}catch(e){g.status='Could not restart: '+(e.message||'connection error');renderRemoteRps()}};
  $('leaveRps').onclick=()=>{if(g.channel){try{g.channel.close()}catch(e){}}if(rpsRemoteRoom===g.channel)rpsRemoteRoom=null;rpsRemoteGame=null;$('dlg').classList.add('hide')};
 }
@@ -728,13 +735,14 @@ function openGames(){
   const icons={Rock:'✊',Paper:'✋',Scissors:'✌️'};
   const outcome=(a,b)=>a===b?'tie':(a==='Rock'&&b==='Scissors')||(a==='Paper'&&b==='Rock')||(a==='Scissors'&&b==='Paper')?'win':'lose';
   function startBot(){
-   let chosen=null,bot=null;
+   let pending=null,chosen=null,bot=null;
    const draw=()=>{
     const result=chosen&&bot?outcome(chosen,bot):null;
-    const resultText=!chosen?'Choose your move!':!bot?'The bot is choosing…':result==='tie'?'It’s a tie!':result==='win'?'You win! 🎉':'The bot wins!';
-    dlg('<div class="gamePanel"><h2 style="margin:0">✊ Rock Paper Scissors · Vs Bot</h2><div class="sub">Choose one of the three options.</div><div style="display:flex;gap:10px;justify-content:center;margin:20px 0">'+Object.keys(icons).map(k=>'<button data-rps-bot="'+k+'" class="gameAction" style="font-size:42px;min-width:82px;min-height:82px;'+(chosen===k?'background:#d1fae5;border:3px solid #059669;box-shadow:0 0 0 4px #05966933;transform:scale(1.08);':'')+'" '+(chosen?'disabled':'')+'>'+icons[k]+'</button>').join('')+'</div><div style="text-align:center;font-weight:600;min-height:50px">'+(chosen?'✅ Locked in: '+icons[chosen]+' '+chosen+'<br>You: '+icons[chosen]+' '+chosen+' · Bot: '+icons[bot]+' '+bot+'<br>':'')+resultText+'</div>'+(result==='tie'?'<button class="gameAction" id="rpsBotRedo">Redo</button>':result?'<button class="gameAction" id="rpsBotAgain">Play again</button>':'')+'<button class="t" id="gameBack">← Game modes</button></div>');
-    $('dlg').querySelectorAll('[data-rps-bot]').forEach(b=>b.onclick=()=>{if(chosen)return;chosen=b.dataset.rpsBot;bot=Object.keys(icons)[Math.floor(Math.random()*3)];draw()});
-    const redo=()=>{chosen=null;bot=null;draw()};if($('rpsBotRedo'))$('rpsBotRedo').onclick=redo;if($('rpsBotAgain'))$('rpsBotAgain').onclick=redo;$('gameBack').onclick=mode;
+    const resultText=!pending&&!chosen?'Choose your move!':pending&&!chosen?'Review your choice, then confirm it.':result==='tie'?'It’s a tie!':result==='win'?'You win! 🎉':'The bot wins!';
+    dlg('<div class="gamePanel"><h2 style="margin:0">✊ Rock Paper Scissors · Vs Bot</h2><div class="sub">Choose an emoji, then confirm before locking it in.</div><div style="display:flex;gap:10px;justify-content:center;margin:20px 0">'+Object.keys(icons).map(k=>'<button data-rps-bot="'+k+'" class="gameAction" style="font-size:42px;min-width:82px;min-height:82px;'+(pending===k?'background:#d1fae5;border:3px solid #059669;box-shadow:0 0 0 4px #05966933;transform:scale(1.08);':'')+'" '+(chosen?'disabled':'')+'>'+icons[k]+'</button>').join('')+'</div><div style="text-align:center;font-weight:600;min-height:50px">'+(chosen?'✅ Locked in: '+icons[chosen]+' '+chosen+'<br>You: '+icons[chosen]+' '+chosen+' · Bot: '+icons[bot]+' '+bot+'<br>':pending?'Selected: '+icons[pending]+' '+pending+' — you can still change it.<br>':'')+resultText+'</div>'+(!chosen&&pending?'<button class="gameAction" id="rpsBotConfirm">Confirm choice</button>':'')+(result==='tie'?'<button class="gameAction" id="rpsBotRedo">Redo</button>':result?'<button class="gameAction" id="rpsBotAgain">Play again</button>':'')+'<button class="t" id="gameBack">← Game modes</button></div>');
+    $('dlg').querySelectorAll('[data-rps-bot]').forEach(b=>b.onclick=()=>{if(chosen)return;pending=b.dataset.rpsBot;draw()});
+    if($('rpsBotConfirm'))$('rpsBotConfirm').onclick=()=>{if(!pending||chosen)return;chosen=pending;pending=null;bot=Object.keys(icons)[Math.floor(Math.random()*3)];draw()};
+    const redo=()=>{pending=null;chosen=null;bot=null;draw()};if($('rpsBotRedo'))$('rpsBotRedo').onclick=redo;if($('rpsBotAgain'))$('rpsBotAgain').onclick=redo;$('gameBack').onclick=mode;
    };draw();
   }
   async function inviteFriend(){
