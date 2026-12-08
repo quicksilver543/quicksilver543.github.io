@@ -56,7 +56,7 @@ input{font:inherit;background:var(--sf);color:var(--tx);border:1px solid var(--o
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script>
 const $=id=>document.getElementById(id);
-const authClient=window.supabase.createClient('https://fwslpyupctfrumufwlsz.supabase.co','sb_publishable_8rApmNAKu8MV4erM7wU98g_g-UEWovu');
+let authClient=null;try{if(!window.supabase?.createClient)throw new Error('Supabase library did not load');authClient=window.supabase.createClient('https://fwslpyupctfrumufwlsz.supabase.co','sb_publishable_8rApmNAKu8MV4erM7wU98g_g-UEWovu')}catch(e){console.error('Account service initialization failed:',e)}
 const internalEmail=u=>u.toLowerCase()+'@users.realtime-messaging-app.invalid';
 let authMode='signin';
 const LS=(()=>{try{localStorage.setItem('_t','1');localStorage.removeItem('_t');return localStorage}catch(e){const m={};return new Proxy(m,{get:(t,k)=>t[k],set:(t,k,v)=>(t[k]=v,true),deleteProperty:(t,k)=>delete t[k]})}})();
@@ -221,6 +221,7 @@ $('go').onclick=async()=>{
  finally{$('go').disabled=false}
 };
 (async()=>{
+ if(!authClient){$('le').textContent='The account service did not load. Refresh the page and try again.';return}
  const {data,error}=await authClient.auth.getSession();
  if(error){$('le').textContent='Could not connect to the account service.';return}
  if(data.session){try{loadAccount(data.session.user);start()}catch(e){$('le').textContent=e.message}}
@@ -369,7 +370,8 @@ $('newg').onclick=()=>{
   if(!ids.length){$('ge').textContent='Select at least one person.';return}
   $('gc').disabled=true;$('ge').textContent='Creating group…';
   try{
-   const {data:g,error}=await authClient.from('group_chats').insert({name,created_by:S.me.id}).select('*').single();
+
+   if(!authClient)throw new Error('The account service did not load. Refresh the page and try again.');   const {data:g,error}=await authClient.from('group_chats').insert({name,created_by:S.me.id}).select('*').single();
    if(error)throw error;
    const {error:ownerErr}=await authClient.from('group_members').insert({group_id:g.id,user_id:S.me.id});
    if(ownerErr)throw ownerErr;
