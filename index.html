@@ -53,7 +53,8 @@ input{font:inherit;background:var(--sf);color:var(--tx);border:1px solid var(--o
 <div class="main" id="main"><div class="empty">Select a conversation or start a new chat.<br>Your inbox is empty until you add someone.</div></div></div>
 <div id="dlg" class="dlg hide"></div>
 <div id="callUI" class="call hide"><video id="rv" autoplay playsinline></video><div id="groupRemoteGrid" class="hide"></div><video id="lv" autoplay playsinline muted></video><div id="cs" style="position:absolute;top:16px;left:16px"></div><div class="ctl"><button id="cm">🎤</button><button id="cc">📷</button><button id="ce" class="end">📞</button></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" onerror="this.onerror=null;this.src='https://unpkg.com/@supabase/supabase-js@2.120.0';"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2.120.0"></script>
 <script>
 const $=id=>document.getElementById(id);
 let authClient=null;try{if(!window.supabase?.createClient)throw new Error('Supabase library did not load');authClient=window.supabase.createClient('https://fwslpyupctfrumufwlsz.supabase.co','sb_publishable_8rApmNAKu8MV4erM7wU98g_g-UEWovu')}catch(e){console.error('Account service initialization failed:',e)}
