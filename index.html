@@ -743,12 +743,12 @@ function attachFightConnection(g,conn,initiator){
  conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';renderFight(g)}});
 }
 function fightInput(e,down,g){
- const map=g.myRole==='P1'?{KeyA:'left',KeyD:'right',KeyW:'jump',KeyF:'sword',KeyG:'shot'}:{ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Slash:'sword',Period:'shot'};
+ const map={KeyA:'left',KeyD:'right',KeyW:'jump',KeyF:'sword',KeyG:'shot'};
  if(map[e.code]){g.keys[map[e.code]]=down;e.preventDefault()}
 }
 function renderFight(g){
  document.body.classList.add('playingFight');
- dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+(g.myRole==='P1'?'WASD move/jump · F sword · G energy blast':'← → move · ↑ jump · / sword · . energy blast')+' <span>Run, jump between platforms, and knock your rival out!</span></footer></div>');
+ dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+'WASD move/jump · F sword · G energy blast'+' <span>Run, jump between platforms, and knock your rival out!</span></footer></div>');
  $('dlg').classList.add('fightFullscreen');
  $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('fightFullscreen');$('dlg').classList.add('hide')};
  if(g.keyDown)window.removeEventListener('keydown',g.keyDown);if(g.keyUp)window.removeEventListener('keyup',g.keyUp);
