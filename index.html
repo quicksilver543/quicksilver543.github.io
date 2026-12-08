@@ -780,18 +780,24 @@ function platformer(){
   try{
    const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
    await setupTttInvites();
-   joinRemoteFight(room,c.id,c.user,c.name,'P1');
    const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
-   const statusCh=authClient.channel('fight-invite-status-'+inviteId);
-   statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
-    if(!platformerRemoteGame||platformerRemoteGame.room!==room)return;
-    if(row.status==='accepted'){platformerRemoteGame.status='Accepted — connecting to '+c.name+'…';renderFight(platformerRemoteGame)}
-    if(row.status==='declined'){toast(c.name+' declined the invitation.');if(platformerRemoteGame.channel)try{platformerRemoteGame.channel.close()}catch(e){}cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null;$('dlg').classList.add('hide')}
-   });
-   await new Promise((resolve,reject)=>statusCh.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not listen for the invitation response.'))}));
    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
    if(error)throw error;
+   joinRemoteFight(room,c.id,c.user,c.name,'P1');
    if(platformerRemoteGame){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderFight(platformerRemoteGame)}
+   const statusCh=authClient.channel('fight-invite-status-'+inviteId);
+   const handleInviteStatus=row=>{
+    if(!row||!platformerRemoteGame||platformerRemoteGame.room!==room)return;
+    if(row.status==='accepted'){platformerRemoteGame.status='Accepted — connecting to '+c.name+'…';renderFight(platformerRemoteGame)}
+    if(row.status==='declined'){toast(c.name+' declined the invitation.');if(platformerRemoteGame.channel)try{platformerRemoteGame.channel.close()}catch(e){}cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null;$('dlg').classList.add('hide')}
+   };
+   statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>handleInviteStatus(row));
+   statusCh.subscribe(async status=>{
+    if(status==='SUBSCRIBED'){
+     const {data,error:readError}=await authClient.from('ttt_invites').select('status').eq('id',inviteId).maybeSingle();
+     if(!readError&&data)handleInviteStatus(data);
+    }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Platform Fighter response listener unavailable:',status);
+   });
   }catch(e){
    console.error('Platform Fighter invite failed:',e);
    dlg('<div class="gamePanel"><h2 style="margin:0">Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button class="t" id="inviteBack">Back</button></div>');
