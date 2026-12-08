@@ -210,6 +210,7 @@ $('go').onclick=async()=>{
    if(!n)throw new Error('Enter a display name.');
    const {data,error}=await authClient.auth.signUp({email:internalEmail(u),password:p,options:{data:{username:u,display_name:n}}});
    if(error)throw error;
+   if(!data||!data.user)throw new Error('The account service returned an incomplete response. Refresh the page and try again.');
    if(!data.session)throw new Error('Account created, but email confirmation is still enabled. The app uses no real email addresses, so the owner must turn off Confirm email in Supabase Auth settings before you can sign in.');
    loadAccount(data.user);start();
   }else{
@@ -370,6 +371,7 @@ $('newg').onclick=()=>{
   if(!ids.length){$('ge').textContent='Select at least one person.';return}
   $('gc').disabled=true;$('ge').textContent='Creating group…';
   try{
+   if(!authClient||!authClient.auth)throw new Error('The account service did not load. Refresh the page and try again.');
 
    if(!authClient)throw new Error('The account service did not load. Refresh the page and try again.');   const {data:g,error}=await authClient.from('group_chats').insert({name,created_by:S.me.id}).select('*').single();
    if(error)throw error;
