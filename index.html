@@ -712,7 +712,7 @@ function spawnFightFighter(mapId,index,color){const map=FIGHT_MAPS[mapId]||FIGHT
 
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,LS.fightColor||FIGHT_COLORS[0]),spawnFightFighter(LS.fightMap||'canyon',1,FIGHT_COLORS[1])],mapId:LS.fightMap||'canyon',shots:[],status:'Connecting to opponent…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,LS.fightColor||FIGHT_COLORS[0]),spawnFightFighter(LS.fightMap||'canyon',1,FIGHT_COLORS[1])],mapId:LS.fightMap||'canyon',shots:[],status:'Connecting to opponent…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0,targetPlayers:null};
  platformerRemoteGame=g;renderFight(g);
  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderFight(g);return}
  if(myRole==='P2'){
@@ -738,7 +738,7 @@ function attachFightConnection(g,conn,initiator){
   }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
   else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
   else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
-   g.players=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';g.round=m.round||1;g.roundWins=Array.isArray(m.roundWins)?m.roundWins:[0,0];g.finished=!!m.finished
+   g.targetPlayers=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';g.round=m.round||1;g.roundWins=Array.isArray(m.roundWins)?m.roundWins:[0,0];g.finished=!!m.finished
   }
  });
  conn.on('close',()=>{if(platformerRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected.';cancelAnimationFrame(g.raf);renderFight(g)});
@@ -784,7 +784,7 @@ function drawStickFigure(ctx,p,color,camera){
 }
 function drawFight(g){
  const cv=$('fightCanvas');if(!cv)return;const c=cv.getContext('2d');
- const me=g.myRole==='P1'?g.players[0]:g.players[1];g.camera=Math.max(0,Math.min(FIGHT_WORLD-FIGHT_W,me.x-FIGHT_W*.42));
+ const me=g.myRole==='P1'?g.players[0]:g.players[1];const cameraOffset=me.face>=0 ? 0.34 : 0.58;const wantedCamera=Math.max(0,Math.min(FIGHT_WORLD-FIGHT_W,me.x-FIGHT_W*cameraOffset));if(g.myRole==='P2'&&Number.isFinite(g.camera))g.camera+=(wantedCamera-g.camera)*.22;else g.camera=wantedCamera;
  const cam=g.camera;
  const map=FIGHT_MAPS[g.mapId]||FIGHT_MAPS.canyon;const grad=c.createLinearGradient(0,0,0,FIGHT_H);grad.addColorStop(0,map.sky[0]);grad.addColorStop(.55,map.sky[1]);grad.addColorStop(1,map.sky[2]);c.fillStyle=grad;c.fillRect(0,0,FIGHT_W,FIGHT_H);
  for(let i=0;i<65;i++){const px=((i*173-cam*.22)%FIGHT_W+FIGHT_W)%FIGHT_W,py=(i*83)%300;c.fillStyle='rgba(255,255,255,.55)';c.fillRect(px,py,2,2)}
@@ -802,7 +802,7 @@ function runFight(g){
  const tick=()=>{
   if(platformerRemoteGame!==g||!g.connected)return;
   const now=performance.now();
-  if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-input',room:g.room,from:S.me.id,keys:g.keys});g.lastSend=now}
+  if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>16){g.channel.send({type:'fight-input',room:g.room,from:S.me.id,keys:g.keys});g.lastSend=now}
   if(g.myRole==='P1'){
    if(g.finished){g.running=false;drawFight(g);return}
    if(g.roundEndingAt){if(now>=g.roundEndingAt){g.roundEndingAt=0;g.round++;if(g.round>10){g.finished=true;const winner=g.roundWins[0]===g.roundWins[1]?'Draw':g.roundWins[0]>g.roundWins[1]?'Player 1':'Player 2';g.status=winner==='Draw'?'It\'s a draw!':winner+' won!';}else{g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];g.shots=[];g.status='Round '+g.round+' — Fight!';}}else{if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:g.players,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}drawFight(g);g.raf=requestAnimationFrame(tick);return}}
@@ -834,7 +834,14 @@ function runFight(g){
    if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:ps,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}
    drawFight(g);
   }else{
-   // Player 2 renders on its own animation frame instead of waiting for network packets.
+   // Smooth incoming authoritative snapshots between network packets on Player 2.
+   if(g.targetPlayers){
+    for(let i=0;i<2;i++){
+     const p=g.players[i],t=g.targetPlayers[i];if(!p||!t)continue;
+     for(const k of ['x','y','vx','vy','aimX','aimY'])if(Number.isFinite(t[k]))p[k]+=(t[k]-p[k])*.32;
+     for(const k of ['hp','face','flash','attack','attackHit','onGround','weapon','ammo','reloadTimer','fireCd'])if(t[k]!==undefined)p[k]=t[k];
+    }
+   }
    drawFight(g);
   }
   if(g.finished){g.running=false;return}
