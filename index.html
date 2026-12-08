@@ -714,26 +714,28 @@ function spawnFightFighter(mapId,index,color){const map=FIGHT_MAPS[mapId]||FIGHT
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
  const p1Color=myRole==='P1'?(LS.fightColor||FIGHT_COLORS[0]):FIGHT_COLORS[0],p2Color=myRole==='P2'?(LS.fightColor||FIGHT_COLORS[1]):FIGHT_COLORS[1];
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,p1Color),spawnFightFighter(LS.fightMap||'canyon',1,p2Color)],mapId:LS.fightMap||'canyon',shots:[],status:myRole==='P2'?'Customize your fighter before joining.':'Waiting for '+opponentName+' to accept…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0,targetPlayers:null,localReady:false,opponentReady:false};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,p1Color),spawnFightFighter(LS.fightMap||'canyon',1,p2Color)],mapId:LS.fightMap||'canyon',shots:[],status:myRole==='P2'?'Connecting to Player 1…':'Waiting for '+opponentName+' to accept…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0,targetPlayers:null,localReady:false,opponentReady:false};
  platformerRemoteGame=g;
- if(myRole==='P2'){renderFightLobby(g);return}
- renderFight(g);
+ if(myRole==='P2'){
+  renderFightLobby(g);
+  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and accept the invite again.';renderFightLobby(g);return}
+  try{const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});if(!conn)throw new Error('Could not create connection');attachFightConnection(g,conn,true)}
+  catch(e){g.status='Could not connect: '+(e.message||'connection error');renderFightLobby(g)}
+  return;
+ }
+ renderFightInviteWaiting(g);
 }
 function renderFightLobby(g){
  document.body.classList.add('playingFight');
  const idx=g.myRole==='P1'?0:1,me=g.players[idx],playerLabel='Player '+(idx+1);
- const mapChoices=g.myRole==='P1'?'<section class="fightCustomizeBlock"><h3>Choose arena</h3><div class="fightMapGrid">'+Object.entries(FIGHT_MAPS).map(([id,m])=>'<button type="button" class="fightMapChoice '+(g.mapId===id?'selected':'')+'" data-lobby-map="'+id+'"><b>'+esc(m.name)+'</b><span>Selected arena</span></button>').join('')+'</div></section>':'';
+ const mapChoices=g.myRole==='P1'?'<section class="fightCustomizeBlock"><h3>Choose stage</h3><div class="fightMapGrid">'+Object.entries(FIGHT_MAPS).map(([id,m])=>'<button type="button" class="fightMapChoice '+(g.mapId===id?'selected':'')+'" data-lobby-map="'+id+'"><b>'+esc(m.name)+'</b><span>Play this stage</span></button>').join('')+'</div></section>':'';
  const colors=FIGHT_COLORS.map(c=>'<button type="button" class="fightColorChoice '+(me.color===c?'selected':'')+'" data-lobby-color="'+c+'" style="--fighter-color:'+c+'" aria-label="Choose character color"></button>').join('');
- dlg('<div class="fightLobby"><header class="fightLobbyHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Both players customize before the match.</div></div><button id="lobbyLeave" class="fightLeave">Leave</button></header><div class="fightLobbyBody"><section class="fightPreviewPanel"><div class="fightPreviewLabel">YOUR CHARACTER</div><canvas id="fightPreview" width="240" height="260"></canvas><div class="fightPreviewName">'+playerLabel+'</div><div class="fightSub">'+(g.myRole==='P1'?'You choose the arena.':'Arena: '+(FIGHT_MAPS[g.mapId]?.name||g.mapId))+'</div></section><aside class="fightCustomize">'+mapChoices+'<section class="fightCustomizeBlock"><h3>Character customization</h3><div class="fightSub">Choose your fighter color.</div><div class="fightColorRow">'+colors+'</div></section><section class="fightCustomizeBlock"><h3>Weapons</h3><div class="fightWeaponBar"><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div></div><div class="fightSub">Weapons will be added here.</div></section><button id="fightReady" class="fightReadyButton" '+(g.localReady?'disabled':'')+'>'+(g.localReady?'READY ✓':'READY — JOIN MATCH')+'</button><div id="lobbyStatus" class="fightSub">'+esc(g.status||'Waiting for both players to be ready.')+'</div></aside></div></div>');
+ const status=g.myRole==='P1'?'Choose a stage to start the match.':'Player 1 is currently picking a stage. Once Player 1 picks, you will enter the game.';
+ dlg('<div class="fightLobby"><header class="fightLobbyHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Customize your character before the match.</div></div><button id="lobbyLeave" class="fightLeave">Leave</button></header><div class="fightLobbyBody"><section class="fightPreviewPanel"><div class="fightPreviewLabel">YOUR CHARACTER</div><canvas id="fightPreview" width="240" height="260"></canvas><div class="fightPreviewName">'+playerLabel+'</div><div class="fightSub">'+(g.myRole==='P1'?'You choose the stage.':'Waiting for Player 1 to choose the stage.')+'</div></section><aside class="fightCustomize">'+mapChoices+'<section class="fightCustomizeBlock"><h3>Character customization</h3><div class="fightSub">Choose your fighter color.</div><div class="fightColorRow">'+colors+'</div></section><section class="fightCustomizeBlock"><h3>Weapons</h3><div class="fightWeaponBar"><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div></div><div class="fightSub">Weapons will be added here.</div></section><div id="lobbyStatus" class="fightSub">'+esc(status)+'</div></aside></div></div>');
  const cv=$('fightPreview');if(cv){const c=cv.getContext('2d');c.clearRect(0,0,240,260);c.fillStyle='#0f172a';c.fillRect(0,0,240,260);c.fillStyle='#1e293b';c.fillRect(0,205,240,55);drawStickFigure(c,{...me,x:96,y:112,face:1,aimX:210,aimY:145},me.color,0)}
- $('dlg').querySelectorAll('[data-lobby-map]').forEach(b=>b.onclick=()=>{if(g.localReady)return;g.mapId=b.dataset.lobbyMap;LS.fightMap=g.mapId;renderFightLobby(g)});
- $('dlg').querySelectorAll('[data-lobby-color]').forEach(b=>b.onclick=()=>{if(g.localReady)return;me.color=b.dataset.lobbyColor;LS.fightColor=me.color;if(g.channel?.open)try{g.channel.send({type:'fight-customize',room:g.room,from:S.me.id,player:idx,color:me.color})}catch(e){}renderFightLobby(g)});
+ $('dlg').querySelectorAll('[data-lobby-map]').forEach(b=>b.onclick=()=>{if(g.myRole!=='P1'||g.started)return;g.mapId=b.dataset.lobbyMap;LS.fightMap=g.mapId;g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];g.started=true;g.connected=true;g.status='Fight!';try{g.channel.send({type:'fight-start',room:g.room,from:S.me.id,mapId:g.mapId,players:g.players})}catch(e){g.started=false;g.connected=false;g.status='Could not start match. Check connection.';renderFightLobby(g);return}runFight(g)});
+ $('dlg').querySelectorAll('[data-lobby-color]').forEach(b=>b.onclick=()=>{me.color=b.dataset.lobbyColor;LS.fightColor=me.color;if(g.channel?.open)try{g.channel.send({type:'fight-customize',room:g.room,from:S.me.id,player:idx,color:me.color})}catch(e){}renderFightLobby(g)});
  $('lobbyLeave').onclick=()=>{if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('hide');$('dlg').classList.remove('fightFullscreen');$('games').click()};
- $('fightReady').onclick=()=>{
-  if(!g.channel?.open){if(g.myRole==='P1'){$('lobbyStatus').textContent='Waiting for Player 2 to connect.';return}if(!peer||!peer.open){$('lobbyStatus').textContent='Connection service is not ready. Refresh and try again.';return}try{const conn=peer.connect(PID(g.opponentUsername),{reliable:true,serialization:'json'});if(!conn)throw new Error('Could not create the game connection.');attachFightConnection(g,conn,true);$('fightReady').disabled=true;$('fightReady').textContent='CONNECTING…'}catch(e){$('lobbyStatus').textContent='Could not connect: '+(e.message||'connection error')}return}
-  g.localReady=true;g.status='You are ready. Waiting for the other player…';try{g.channel.send({type:'fight-player-ready',room:g.room,from:S.me.id,mapId:g.mapId})}catch(e){g.localReady=false;g.status='Could not send ready status.'}
-  renderFightLobby(g);if(g.myRole==='P1'&&g.opponentReady)startRemoteFight(g);
- };
 }
 function startRemoteFight(g){
  if(g.started||!g.localReady||!g.opponentReady||!g.channel?.open)return;
@@ -748,7 +750,7 @@ function attachFightConnection(g,conn,initiator){
   if(platformerRemoteGame!==g)return;
   if(initiator){g.status='Joining game…';try{conn.send({type:'fight-join',room:g.room,from:S.me.id,appearance:{color:LS.fightColor||FIGHT_COLORS[0]}})}catch(e){g.status='Could not send join request: '+(e.message||'connection error')}}
   else g.status='Connection opened — confirming player…';
-  if(g.myRole==='P2'&&!g.started)renderFightLobby(g);else if(!g.started)renderFight(g);
+  if(g.myRole==='P2'&&!g.started)renderFightLobby(g);else if(g.myRole==='P1'&&!g.started)renderFightInviteWaiting(g);
  });
  conn.on('data',m=>{
   if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
@@ -766,7 +768,7 @@ function attachFightConnection(g,conn,initiator){
   }
  });
  conn.on('close',()=>{if(platformerRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected.';cancelAnimationFrame(g.raf);renderFight(g)});
- conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';renderFight(g)}});
+ conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';if(g.myRole==='P1')renderFightInviteWaiting(g);else renderFightLobby(g)}});
 }
 function fightInput(e,down,g){
  const map={KeyA:'left',KeyD:'right',Space:'jump'};
@@ -874,48 +876,37 @@ function runFight(g){
 }
 function platformer(){
  const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
- const color=LS.fightColor||FIGHT_COLORS[0];
- const colorButtons=FIGHT_COLORS.map(c=>'<button type="button" class="fightColorChoice '+(c===color?'selected':'')+'" data-fight-color="'+c+'" style="--fighter-color:'+c+'" aria-label="Choose character color"></button>').join('');
- if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=()=>{const b=$('dlg');b.classList.add('hide');$('games').click()};return}
- dlg('<div class="gamePanel fightSetup"><h2 style="margin:0">⚔️ Platform Fighter</h2><div class="sub">Customize your fighter, then invite a friend. Player 1 chooses the arena after the invitation is accepted.</div><section><b>Character color</b><div class="fightColorRow">'+colorButtons+'</div></section><section><b>Invite a friend</b><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div></section><button class="t" id="gameBack">← All games</button></div>');
+ if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=()=>{$('dlg').classList.add('hide');$('games').click()};return}
+ dlg('<div class="gamePanel fightSetup"><h2 style="margin:0">⚔️ Platform Fighter</h2><div class="sub">Choose a friend to invite.</div><section><b>Send invite</b><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div></section><button class="t" id="gameBack">← All games</button></div>');
  $('gameBack').onclick=()=>$('games').click();
- $('dlg').querySelectorAll('[data-fight-color]').forEach(b=>b.onclick=()=>{LS.fightColor=b.dataset.fightColor;platformer()});
  $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.onclick=async()=>{
   const c=contacts.find(x=>String(x.id)===String(b.dataset.fightInvite));if(!c)return;
-  b.disabled=true;
   const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
   const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
-  // Open the game immediately; never wait on Supabase before changing screens.
   joinRemoteFight(room,c.id,c.user,c.name,'P1');
-  if(platformerRemoteGame&&platformerRemoteGame.room===room){platformerRemoteGame.status='Sending invitation to '+c.name+'…';renderFight(platformerRemoteGame)}
-  // The app starts this listener at login. Re-ensure it in the background only.
+  const g=platformerRemoteGame;
+  if(g&&g.room===room){g.status='Invitation sent — waiting for '+c.name+' to accept…';renderFightInviteWaiting(g)}
   setupTttInvites().catch(e=>console.warn('Game invite listener:',e));
   const statusCh=authClient.channel('fight-invite-status-'+inviteId);
   const handleInviteStatus=row=>{
-   if(!row||!platformerRemoteGame||platformerRemoteGame.room!==room)return;
-   if(row.status==='accepted'&&!platformerRemoteGame.channel){platformerRemoteGame.status='Friend accepted — connecting…';renderFight(platformerRemoteGame)}
-   if(row.status==='declined'){toast(c.name+' declined the invitation.');if(platformerRemoteGame.channel)try{platformerRemoteGame.channel.close()}catch(e){}cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null;$('dlg').classList.add('hide')}
+   if(!row||platformerRemoteGame!==g)return;
+   if(row.status==='accepted'&&!g.channel){g.status='Player 2 accepted. Connecting…';renderFightInviteWaiting(g)}
+   if(row.status==='declined'){toast(c.name+' declined the invitation.');if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;$('dlg').classList.add('hide')}
   };
   statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>handleInviteStatus(row));
-  statusCh.subscribe(async status=>{
-   if(status==='SUBSCRIBED'){
-    const {data,error}=await authClient.from('ttt_invites').select('status').eq('id',inviteId).maybeSingle();
-    if(!error&&data)handleInviteStatus(data);
-   }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Platform Fighter response listener unavailable:',status);
-  });
+  statusCh.subscribe(async status=>{if(status==='SUBSCRIBED'){const {data,error}=await authClient.from('ttt_invites').select('status').eq('id',inviteId).maybeSingle();if(!error&&data)handleInviteStatus(data)}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Platform Fighter response listener unavailable:',status)});
   try{
    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
    if(error)throw error;
-   if(platformerRemoteGame&&platformerRemoteGame.room===room){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderFight(platformerRemoteGame)}
-  }catch(e){
-   console.error('Platform Fighter invite failed:',e);
-   if(platformerRemoteGame&&platformerRemoteGame.room===room){platformerRemoteGame.status='Invitation failed: '+(e.message||'Please try again.');renderFight(platformerRemoteGame)}
-   toast('Invitation failed: '+(e.message||'Please try again.'));
-   b.disabled=false;
-  }
+   if(platformerRemoteGame===g){g.status='Invitation sent — waiting for '+c.name+' to accept…';renderFightInviteWaiting(g)}
+  }catch(e){console.error('Platform Fighter invite failed:',e);toast('Invitation failed: '+(e.message||'Please try again.'));platformerRemoteGame=null;$('dlg').classList.add('hide');platformer()}
  });
 }
-
+function renderFightInviteWaiting(g){
+ document.body.classList.remove('playingFight');
+ dlg('<div class="gamePanel fightSetup"><h2>⚔️ Platform Fighter</h2><div class="sub">'+esc(g.status||'Waiting for Player 2 to accept…')+'</div><button class="t" id="cancelFightInvite">Cancel</button></div>');
+ $('cancelFightInvite').onclick=()=>{if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;$('dlg').classList.remove('hide');platformer()};
+}
 function snake(){
  let s=[{x:8,y:8},{x:7,y:8},{x:6,y:8}],d={x:1,y:0},food={x:13,y:8},score=0,over=false;
  dlg('<div class="gamePanel"><h2>🐍 Snake</h2><div class="sub">Use WASD or arrow keys. Eat the dots and avoid walls and yourself.</div><canvas id="soloCanvas" width="400" height="400" style="width:min(100%,400px);margin:auto;background:#0f172a;border-radius:12px"></canvas><div id="soloScore" style="text-align:center;font-weight:700">Score: 0</div><button id="soloAgain">Restart</button><button class="t" id="gameBack">← All games</button></div>');
