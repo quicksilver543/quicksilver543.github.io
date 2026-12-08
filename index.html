@@ -757,29 +757,21 @@ function platformer(){
  $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.addEventListener('click',async()=>{
   const c=contacts.find(v=>v.id===b.getAttribute('data-fight-invite'));if(!c)return;
   b.disabled=true;b.textContent='Sending invitation…';
-  let statusCh=null;
   try{
    const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
-   await setupTttInvites();
    const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
-   statusCh=authClient.channel('fight-invite-status-'+inviteId);
-   statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
-    if(!platformerRemoteGame||platformerRemoteGame.room!==room)return;
-    if(row.status==='declined'){toast(c.name+' declined.');if(platformerRemoteGame.channel)platformerRemoteGame.channel.close();cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null}
-   });
-   await new Promise((resolve,reject)=>statusCh.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED')reject(new Error('Could not connect to invitation updates.'))}));
    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
    if(error)throw error;
    joinRemoteFight(room,c.id,c.user,c.name,'P1');
-   if(platformerRemoteGame){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+'…';renderFight(platformerRemoteGame)}
+   if(platformerRemoteGame){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderFight(platformerRemoteGame)}
   }catch(e){
-   if(statusCh)try{await authClient.removeChannel(statusCh)}catch(_){}
    console.error('Platform Fighter invitation failed:',e);
    dlg('<div class="gamePanel"><h2>Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button id="inviteBack">Back</button></div>');
    $('inviteBack').onclick=platformer;
   }
  }));
 }
+
 function snake(){
  let s=[{x:8,y:8},{x:7,y:8},{x:6,y:8}],d={x:1,y:0},food={x:13,y:8},score=0,over=false;
  dlg('<div class="gamePanel"><h2>🐍 Snake</h2><div class="sub">Use WASD or arrow keys. Eat the dots and avoid walls and yourself.</div><canvas id="soloCanvas" width="400" height="400" style="width:min(100%,400px);margin:auto;background:#0f172a;border-radius:12px"></canvas><div id="soloScore" style="text-align:center;font-weight:700">Score: 0</div><button id="soloAgain">Restart</button><button class="t" id="gameBack">← All games</button></div>');
