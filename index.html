@@ -371,17 +371,19 @@ function setupTttInvites(){
  ch.on('postgres_changes',{event:'INSERT',schema:'public',table:'ttt_invites',filter:'recipient_id=eq.'+S.me.id},({new:invite})=>{
   if(!invite||invite.recipient_id!==S.me.id||!invite.room||tttSeenInvites.has(invite.id))return;
   tttSeenInvites.add(invite.id);
-  dlg('<h2 style="margin:0">⭕ Tic-Tac-Toe invitation</h2><div>'+esc(invite.sender_name||'A friend')+' (@'+esc(invite.sender_username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
+  const isGuess=invite.room.startsWith('guess-');
+  dlg('<h2 style="margin:0">'+(isGuess?'🔢 Guess the Number invitation':'⭕ Tic-Tac-Toe invitation')+'</h2><div>'+esc(invite.sender_name||'A friend')+' (@'+esc(invite.sender_username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
   $('declineTtt').onclick=async()=>{try{await authClient.from('ttt_invites').update({status:'declined'}).eq('id',invite.id)}catch(e){console.warn(e)}$('dlg').classList.add('hide')};
   $('acceptTtt').onclick=async()=>{
    $('acceptTtt').disabled=true;
    try{
     const {error}=await authClient.from('ttt_invites').update({status:'accepted'}).eq('id',invite.id);
     if(error)throw error;
-    await joinRemoteTtt(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'O');
+    if(isGuess)joinRemoteGuess(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'P2');
+    else await joinRemoteTtt(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'O');
    }catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}
   };
- });
+ });;
  tttInviteReady=new Promise((resolve,reject)=>{
   let connected=false;
   ch.subscribe((status,err)=>{
@@ -413,6 +415,8 @@ function joinRemoteTtt(room,opponentId,opponentUsername,opponentName,myMark){
  }
 }
 function handleTttPeerConnection(conn){
+ const gg=guessRemoteGame;
+ if(gg&&gg.myRole==='P1'&&conn.peer===PID(gg.opponentUsername)){handleGuessPeerConnection(conn);return}
  const g=tttRemoteGame;
  if(!g||g.myMark!=='X'||conn.peer!==PID(g.opponentUsername)){try{conn.close()}catch(e){}return}
  if(g.channel&&g.channel!==conn){try{conn.close()}catch(e){}return}
@@ -477,9 +481,96 @@ function renderRemoteTtt(){
  };
  $('leaveRemote').onclick=()=>{if(g.channel){try{g.channel.close()}catch(e){}}if(tttRemoteRoom===g.channel)tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
 }
+
+let guessRemoteGame=null,guessRemoteRoom=null;
+function joinRemoteGuess(room,opponentId,opponentUsername,opponentName,myRole){
+ if(guessRemoteRoom){try{guessRemoteRoom.close()}catch(e){}}
+ const g={room,opponentId,opponentUsername,opponentName,myRole,target:null,channel:null,connected:false,phase:'waiting',history:[],pendingGuess:null,status:'Waiting for '+opponentName+'…'};
+ guessRemoteGame=g;renderRemoteGuess();
+ if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderRemoteGuess();return}
+ if(myRole==='P2'){
+  try{const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});if(!conn){g.status='Could not create the game connection.';renderRemoteGuess();return}attachGuessDataConnection(g,conn,true);guessRemoteRoom=conn}
+  catch(e){g.status='Could not connect: '+(e.message||'connection error');renderRemoteGuess()}
+ }
+}
+function handleGuessPeerConnection(conn){
+ const g=guessRemoteGame;
+ if(!g||g.myRole!=='P1'||conn.peer!==PID(g.opponentUsername)){try{conn.close()}catch(e){}return}
+ if(g.channel&&g.channel!==conn){try{conn.close()}catch(e){}return}
+ attachGuessDataConnection(g,conn,false);
+}
+function attachGuessDataConnection(g,conn,initiator){
+ g.channel=conn;guessRemoteRoom=conn;
+ conn.on('open',()=>{if(guessRemoteGame!==g)return;if(initiator){conn.send({type:'guess-join',room:g.room,from:S.me.id});g.status='Joining game…';renderRemoteGuess()}});
+ conn.on('data',m=>{
+  if(guessRemoteGame!==g||!m||typeof m!=='object')return;
+  if(m.type==='guess-join'&&g.myRole==='P1'&&m.room===g.room&&m.from===g.opponentId){
+   g.connected=true;g.phase='setup';g.status='Connected — choose your secret number.';renderRemoteGuess();
+   try{conn.send({type:'guess-ready',room:g.room,from:S.me.id})}catch(e){g.connected=false;g.status='Could not confirm connection.';renderRemoteGuess()}return;
+  }
+  if(m.type==='guess-ready'&&g.myRole==='P2'&&m.room===g.room&&m.from===g.opponentId){
+   g.connected=true;g.phase='waiting-start';g.status='Connected — waiting for Player 1 to choose a number.';renderRemoteGuess();return;
+  }
+  if(!g.connected||m.room!==g.room||m.from!==g.opponentId)return;
+  if(m.type==='guess-start'&&g.myRole==='P2'&&m.range===100){g.phase='playing';g.history=[];g.status='Player 1 has chosen a number. Make your first guess!';renderRemoteGuess()}
+  else if(m.type==='guess-attempt'&&g.myRole==='P1'&&Number.isInteger(m.guess)&&m.guess>=1&&m.guess<=100){g.pendingGuess=m.guess;g.status='Player 2 guessed '+m.guess+'. Is your number higher or lower?';renderRemoteGuess()}
+  else if(m.type==='guess-hint'&&g.myRole==='P2'&&Number.isInteger(m.guess)&&['higher','lower','correct'].includes(m.hint)){
+   g.history.push({guess:m.guess,hint:m.hint});
+   if(m.hint==='correct'){g.phase='done';g.status='🎉 You guessed the number!'}
+   else{g.phase='playing';g.status=m.hint==='higher'?'Higher than '+m.guess+' — guess again.':'Lower than '+m.guess+' — guess again.'}
+   renderRemoteGuess();
+  }
+ });
+ conn.on('close',()=>{if(guessRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected. Leave and invite again.';renderRemoteGuess()});
+ conn.on('error',e=>{if(guessRemoteGame!==g)return;g.connected=false;g.status='Game connection error: '+(e.message||'please retry');renderRemoteGuess()});
+ if(conn.open&&initiator){try{conn.send({type:'guess-join',room:g.room,from:S.me.id});g.status='Joining game…';renderRemoteGuess()}catch(e){g.status='Could not send game request: '+e.message;renderRemoteGuess()}}
+}
+function startRemoteGuess(){
+ const g=guessRemoteGame;if(!g||!g.connected||g.myRole!=='P1')return;
+ const n=Number($('guessSecret')?.value);
+ if(!Number.isInteger(n)||n<1||n>100){$('guessStatus').textContent='Choose a whole number from 1 to 100.';return}
+ g.target=n;g.phase='playing';g.history=[];g.pendingGuess=null;g.status='Your secret number is set. Wait for Player 2 to guess.';
+ try{g.channel.send({type:'guess-start',room:g.room,from:S.me.id,range:100})}catch(e){g.status='Could not start: '+(e.message||'connection error')}
+ renderRemoteGuess();
+}
+function respondRemoteGuess(hint){
+ const g=guessRemoteGame;if(!g||!g.connected||g.myRole!=='P1'||g.pendingGuess===null)return;
+ if(hint==='correct'&&g.target!==g.pendingGuess)return;
+ if(hint==='higher'&&g.target<=g.pendingGuess)return;
+ if(hint==='lower'&&g.target>=g.pendingGuess)return;
+ const guess=g.pendingGuess;
+ try{g.channel.send({type:'guess-hint',room:g.room,from:S.me.id,guess,hint})}catch(e){g.status='Could not send your hint: '+(e.message||'connection error');renderRemoteGuess();return}
+ g.history.push({guess,hint});g.pendingGuess=null;
+ if(hint==='correct'){g.phase='done';g.status='Player 2 guessed correctly! 🎉'}else g.status='Waiting for Player 2 to guess again.';
+ renderRemoteGuess();
+}
+function submitRemoteGuess(){
+ const g=guessRemoteGame;if(!g||!g.connected||g.myRole!=='P2'||g.phase!=='playing')return;
+ const n=Number($('guessAttempt')?.value);
+ if(!Number.isInteger(n)||n<1||n>100){$('guessStatus').textContent='Enter a whole number from 1 to 100.';return}
+ try{g.channel.send({type:'guess-attempt',room:g.room,from:S.me.id,guess:n})}catch(e){g.status='Could not send guess: '+(e.message||'connection error');renderRemoteGuess();return}
+ g.status='Guess '+n+' sent. Waiting for Player 1…';renderRemoteGuess();
+}
+function renderRemoteGuess(){
+ const g=guessRemoteGame;if(!g)return;
+ const history=g.history.map(x=>'<div class="sub">Guess '+x.guess+' — '+(x.hint==='correct'?'Correct!':x.hint==='higher'?'Higher':'Lower')+'</div>').join('');
+ let controls='';
+ if(g.myRole==='P1'&&g.phase==='setup'&&g.connected)controls='<div class="sub">Choose a secret number. Player 2 will not see it.</div><input id="guessSecret" type="number" min="1" max="100" placeholder="Secret number (1–100)"><button id="startGuess">Start game</button>';
+ else if(g.myRole==='P2'&&g.phase==='playing')controls='<div class="sub">Guess the secret number (1–100).</div><input id="guessAttempt" type="number" min="1" max="100" placeholder="Your guess"><button id="sendGuess">Guess</button>';
+ else if(g.myRole==='P1'&&g.pendingGuess!==null)controls='<div class="sub">Your secret number is hidden from Player 2. Respond truthfully:</div><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="guessHigher">Higher</button><button id="guessLower">Lower</button><button id="guessCorrect">Correct</button></div>';
+ else if(g.phase==='done')controls='<div class="sub">Round finished.</div>';
+ dlg('<div class="gamePanel"><h2 style="margin:0">🔢 Guess the Number · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · You are Player '+(g.myRole==='P1'?'1':'2')+'</div><div style="text-align:center;font-weight:600;margin:12px 0">'+esc(g.status)+'</div>'+controls+'<div style="margin-top:12px">'+history+'</div><button class="t" id="leaveGuess">Leave game</button></div>');
+ if($('startGuess'))$('startGuess').onclick=startRemoteGuess;
+ if($('sendGuess'))$('sendGuess').onclick=submitRemoteGuess;
+ if($('guessAttempt'))$('guessAttempt').onkeydown=e=>{if(e.key==='Enter')submitRemoteGuess()};
+ if($('guessHigher'))$('guessHigher').onclick=()=>respondRemoteGuess('higher');
+ if($('guessLower'))$('guessLower').onclick=()=>respondRemoteGuess('lower');
+ if($('guessCorrect'))$('guessCorrect').onclick=()=>respondRemoteGuess('correct');
+ $('leaveGuess').onclick=()=>{if(g.channel){try{g.channel.close()}catch(e){}}if(guessRemoteRoom===g.channel)guessRemoteRoom=null;guessRemoteGame=null;$('dlg').classList.add('hide')};
+}
 function openGames(){
  let board=Array(9).fill(''),turn='X',guessTarget=Math.floor(Math.random()*100)+1,guessCount=0;
- const menu=()=>{dlg('<h2 style="margin:0">🎮 Mini Games</h2><div class="sub">Quick games to play while chatting.</div><div class="gameChoices"><button id="playTtt">⭕ Tic-Tac-Toe <div class="sub">Choose local, bot, or online multiplayer.</div></button><button id="playRps">✊ Rock Paper Scissors <div class="sub">Play against the computer.</div></button><button id="playGuess">🔢 Guess the Number <div class="sub">Try to find the secret number from 1–100.</div></button></div><button class="t" id="closeGames">Close</button>');
+ const menu=()=>{dlg('<h2 style="margin:0">🎮 Mini Games</h2><div class="sub">Quick games to play while chatting.</div><div class="gameChoices"><button id="playTtt">⭕ Tic-Tac-Toe <div class="sub">Choose local, bot, or online multiplayer.</div></button><button id="playRps">✊ Rock Paper Scissors <div class="sub">Play against the computer.</div></button><button id="playGuess">🔢 Guess the Number <div class="sub">Challenge a friend online: one chooses, the other guesses.</div></button></div><button class="t" id="closeGames">Close</button>');
   $('playTtt').onclick=ttt;$('playRps').onclick=rps;$('playGuess').onclick=guess;$('closeGames').onclick=()=>$('dlg').classList.add('hide')};
  const back=()=>{const b=$('gameBack');if(b)b.onclick=menu};
  function ttt(){
@@ -544,10 +635,27 @@ function openGames(){
   $('dlg').querySelectorAll('[data-rps]').forEach(b=>b.onclick=()=>{const you=b.dataset.rps,opts=['Rock','Paper','Scissors'],cpu=opts[Math.floor(Math.random()*3)],win=you===cpu?'It’s a tie!':(you==='Rock'&&cpu==='Scissors')||(you==='Paper'&&cpu==='Rock')||(you==='Scissors'&&cpu==='Paper')?'You win! 🎉':'Computer wins!';$('rpsResult').textContent='You: '+you+' · Computer: '+cpu+' — '+win});back();
  }
  function guess(){
-  guessTarget=Math.floor(Math.random()*100)+1;guessCount=0;
-  dlg('<div class="gamePanel"><h2 style="margin:0">🔢 Guess the Number</h2><div class="sub">I picked a number from 1 to 100.</div><input id="guessInput" type="number" min="1" max="100" placeholder="Your guess"><button id="submitGuess">Guess</button><div id="guessResult" class="sub" style="text-align:center;min-height:24px"></div><button class="gameAction" id="newGuess">New number</button><button class="t" id="gameBack">← All games</button></div>');
-  $('submitGuess').onclick=()=>{const n=Number($('guessInput').value);if(!Number.isInteger(n)||n<1||n>100){$('guessResult').textContent='Enter a whole number from 1 to 100.';return}guessCount++;$('guessResult').textContent=n===guessTarget?'🎉 Correct! You got it in '+guessCount+' guesses.':n<guessTarget?'Too low! Try again.':'Too high! Try again.';$('guessInput').value='';$('guessInput').focus()};
-  $('guessInput').onkeydown=e=>{if(e.key==='Enter')$('submitGuess').click()};$('newGuess').onclick=guess;back();
+  const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
+  if(!contacts.length){dlg('<div class="gamePanel"><h2 style="margin:0">🔢 Guess the Number</h2><div class="sub">Add a contact first, then invite them to play.</div><button class="t" id="gameBack">← All games</button></div>');back();return}
+  dlg('<div class="gamePanel"><h2 style="margin:0">🔢 Guess the Number</h2><div class="sub">You will be Player 1 and choose a secret number. Your friend will guess, and you will tell them Higher, Lower, or Correct.</div><div class="gameChoices">'+contacts.map(c=>'<button data-guess-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <div class="sub">@'+esc(c.user)+'</div></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');
+  $('gameBack').onclick=menu;
+  $('dlg').querySelectorAll('[data-guess-invite]').forEach(b=>b.onclick=async()=>{
+   const c=contacts.find(x=>x.id===b.dataset.guessInvite);if(!c)return;b.disabled=true;
+   try{
+    const room='guess-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
+    await setupTttInvites();joinRemoteGuess(room,c.id,c.user,c.name,'P1');
+    const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
+    const statusCh=authClient.channel('guess-invite-status-'+inviteId);
+    statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
+     if(!guessRemoteGame||guessRemoteGame.room!==room)return;
+     if(row.status==='declined'){toast(c.name+' declined the invitation.');if(guessRemoteRoom)guessRemoteRoom.close();guessRemoteRoom=null;guessRemoteGame=null}
+    });
+    await new Promise((resolve,reject)=>statusCh.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not listen for the invitation response.'))}));
+    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
+    if(error)throw error;
+    if(guessRemoteGame){guessRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderRemoteGuess()}
+   }catch(e){console.error('Guess game invite failed:',e);dlg('<div class="gamePanel"><h2 style="margin:0">Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button class="t" id="inviteBack">Back</button></div>');$('inviteBack').onclick=menu;b.disabled=false}
+  });
  }
  menu();
 }
