@@ -241,7 +241,7 @@ function start(){$('login').classList.add('hide');$('app').classList.remove('hid
   peer=new Peer(PID(S.me.user));peer.on('open',()=>{$('mu').textContent='@'+S.me.user+' · messaging ready'});
   peer.on('error',e=>{if(e.type!=='peer-unavailable'&&e.type!=='unavailable-id')toast('Call connection: '+e.type)});
   peer.on('disconnected',()=>{setTimeout(()=>{if(peer&&!peer.destroyed)peer.reconnect()},2000)});
-  peer.on('call',incoming)
+  peer.on('call',incoming);peer.on('connection',handleTttPeerConnection)
  })}
 
 function connect(u){if(!peer||!peer.open)return;const c=conns[u];if(c&&(c.open||c._p))return c;const n=peer.connect(PID(u),{reliable:true});n._p=1;conns[u]=n;wire(n,u);return n}
@@ -378,7 +378,7 @@ function setupTttInvites(){
    try{
     const {error}=await authClient.from('ttt_invites').update({status:'accepted'}).eq('id',invite.id);
     if(error)throw error;
-    await joinRemoteTtt(invite.room,invite.sender_id,invite.sender_name||invite.sender_username,'O');
+    await joinRemoteTtt(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'O');
    }catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}
   };
  });
@@ -395,45 +395,67 @@ function setupTttInvites(){
  });
  return tttInviteReady;
 }
-function joinRemoteTtt(room,opponentId,opponentName,myMark){
- // Never wait for an old room to close before showing the new game.
- const oldRoom=tttRemoteRoom;
- tttRemoteRoom=null;
- if(oldRoom){try{authClient.removeChannel(oldRoom).catch(e=>console.warn('Old Tic-Tac-Toe room cleanup:',e))}catch(e){console.warn(e)}}
- const g={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Starting game…',channel:null,connected:false};
- tttRemoteGame=g;
- // Render first: the board must not depend on Realtime connecting successfully.
- renderRemoteTtt();
- try{
-  const ch=authClient.channel('ttt-room-'+room,{config:{broadcast:{ack:true}}});
-  g.channel=ch;tttRemoteRoom=ch;
-  ch.on('broadcast',{event:'move'},({payload})=>{
-   if(tttRemoteGame!==g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
-   if(payload.mark!==g.turn||!Number.isInteger(payload.cell)||payload.cell<0||payload.cell>8||g.board[payload.cell])return;
-   g.board[payload.cell]=payload.mark;g.turn=payload.mark==='X'?'O':'X';renderRemoteTtt();
-  });
-  ch.on('broadcast',{event:'restart'},({payload})=>{
-   if(tttRemoteGame===g&&payload?.from===g.opponentId){g.board=Array(9).fill('');g.turn='X';renderRemoteTtt()}
-  });
-  ch.on('broadcast',{event:'ready'},({payload})=>{
-   if(tttRemoteGame===g&&payload?.from===g.opponentId){g.connected=true;g.status='Playing';renderRemoteTtt()}
-  });
-  ch.subscribe(async status=>{
-   if(tttRemoteGame!==g)return;
-   if(status==='SUBSCRIBED'){
-    if(myMark==='O'){
-     g.connected=true;g.status='Playing';renderRemoteTtt();
-     try{const result=await ch.send({type:'broadcast',event:'ready',payload:{from:S.me.id}});
-      if(result!=='ok'){g.connected=false;g.status='Connected, but could not notify opponent';renderRemoteTtt()}
-     }catch(e){g.connected=false;g.status='Could not notify opponent: '+(e.message||'connection error');renderRemoteTtt()}
-    }else{g.status='Waiting for '+opponentName+' to accept…';renderRemoteTtt()}
-   }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
-    g.connected=false;g.status='Game connection failed ('+status+'). The board is still open; leave and retry.';renderRemoteTtt();
-   }
-  });
- }catch(e){
-  console.error('Tic-Tac-Toe room setup failed:',e);
-  g.connected=false;g.status='Could not start game connection: '+(e.message||'unknown error');renderRemoteTtt();
+function joinRemoteTtt(room,opponentId,opponentUsername,opponentName,myMark){
+ const old=tttRemoteRoom;tttRemoteRoom=null;
+ if(old){try{old.close()}catch(e){}}
+ const g={room,opponentId,opponentUsername,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Connecting to opponent…',channel:null,connected:false};
+ tttRemoteGame=g;renderRemoteTtt();
+ if(!peer||!peer.open){g.status='Call connection service is not ready. Refresh and try again.';renderRemoteTtt();return}
+ if(myMark==='O'){
+  try{
+   const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});
+   if(!conn){g.status='Could not create the game connection.';renderRemoteTtt();return}
+   attachTttDataConnection(g,conn,true);
+   tttRemoteRoom=conn;
+  }catch(e){g.status='Could not connect: '+(e.message||'connection error');renderRemoteTtt()}
+ }else{
+  g.status='Waiting for '+opponentName+' to accept…';renderRemoteTtt();
+ }
+}
+function handleTttPeerConnection(conn){
+ const g=tttRemoteGame;
+ if(!g||g.myMark!=='X'||conn.peer!==PID(g.opponentUsername)){try{conn.close()}catch(e){}return}
+ if(g.channel&&g.channel!==conn){try{conn.close()}catch(e){}return}
+ g.channel=conn;tttRemoteRoom=conn;attachTttDataConnection(g,conn,false);
+}
+function attachTttDataConnection(g,conn,initiator){
+ g.channel=conn;tttRemoteRoom=conn;
+ conn.on('open',()=>{
+  if(tttRemoteGame!==g)return;
+  if(initiator){
+   conn.send({type:'ttt-join',room:g.room,from:S.me.id,name:S.me.name});
+   g.status='Joining game…';renderRemoteTtt();
+  }
+ });
+ conn.on('data',message=>{
+  if(tttRemoteGame!==g||!message||typeof message!=='object')return;
+  if(message.type==='ttt-join'&&g.myMark==='X'&&message.room===g.room&&message.from===g.opponentId){
+   g.connected=true;g.status='Playing';renderRemoteTtt();
+   try{conn.send({type:'ttt-ready',room:g.room,from:S.me.id})}catch(e){g.connected=false;g.status='Could not confirm connection: '+e.message;renderRemoteTtt()}
+   return;
+  }
+  if(message.type==='ttt-ready'&&g.myMark==='O'&&message.room===g.room&&message.from===g.opponentId){
+   g.connected=true;g.status='Playing';renderRemoteTtt();return;
+  }
+  if(!g.connected||message.room!==g.room||message.from!==g.opponentId)return;
+  if(message.type==='ttt-move'){
+   const {cell,mark}=message;
+   if(mark!==g.turn||mark===g.myMark||!Number.isInteger(cell)||cell<0||cell>8||g.board[cell])return;
+   g.board[cell]=mark;g.turn=mark==='X'?'O':'X';renderRemoteTtt();
+  }else if(message.type==='ttt-restart'){
+   g.board=Array(9).fill('');g.turn='X';renderRemoteTtt();
+  }
+ });
+ conn.on('close',()=>{
+  if(tttRemoteGame!==g)return;
+  g.connected=false;g.status='Opponent disconnected. Leave and invite them again.';renderRemoteTtt();
+ });
+ conn.on('error',e=>{
+  if(tttRemoteGame!==g)return;
+  g.connected=false;g.status='Game connection error: '+(e.message||'please retry');renderRemoteTtt();
+ });
+ if(conn.open&&initiator){
+  try{conn.send({type:'ttt-join',room:g.room,from:S.me.id,name:S.me.name});g.status='Joining game…';renderRemoteTtt()}catch(e){g.status='Could not send game request: '+e.message;renderRemoteTtt()}
  }
 }
 function renderRemoteTtt(){
@@ -485,7 +507,7 @@ function openGames(){
     try{
      const room=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
      await setupTttInvites();
-     await joinRemoteTtt(room,c.id,c.name,'X');
+     await joinRemoteTtt(room,c.id,c.user,c.name,'X');
      const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
      const statusCh=authClient.channel('ttt-invite-status-'+inviteId);
      statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
