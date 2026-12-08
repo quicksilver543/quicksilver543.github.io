@@ -779,7 +779,6 @@ function platformer(){
   b.disabled=true;
   try{
    const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
-   await setupTttInvites();
    const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
    if(error)throw error;
