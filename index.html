@@ -708,7 +708,7 @@ const FIGHT_MAPS={
  ruins:{name:'Ancient Ruins',sky:['#21152f','#754b48','#e8a66a'],platforms:[{x:0,y:485,w:560},{x:650,y:435,w:210},{x:960,y:365,w:340},{x:1400,y:450,w:250},{x:1740,y:390,w:330},{x:2160,y:315,w:240},{x:2480,y:445,w:300},{x:2860,y:370,w:480},{x:480,y:300,w:170},{x:1120,y:250,w:190},{x:1810,y:270,w:170},{x:2500,y:220,w:170}]}
 };
 const FIGHT_COLORS=['#60a5fa','#fb7185','#4ade80','#c084fc','#fbbf24','#f8fafc'];
-function newFighter(x,face,y=417,color='#60a5fa'){return{x,y,vx:0,vy:0,hp:100,face,flash:0,attack:0,attackHit:false,onGround:false,weapon:'none',ammo:32,reloadTimer:0,fireCd:0,aimX:x+face*180,aimY:y+35,color}}
+function newFighter(x,face,y=417,color='#60a5fa'){return{x,y,vx:0,vy:0,hp:100,face,flash:0,attack:0,attackHit:false,onGround:false,weapon:'none',ammo:32,reloadTimer:0,fireCd:0,shieldBullets:16,shieldSlashes:4,shieldBroken:false,shieldActive:false,dashCountSeen:0,dashTimer:0,dashCooldown:0,dashVx:0,dashVy:0,weaponAnim:0,aimX:x+face*180,aimY:y+35,color}}
 function spawnFightFighter(mapId,index,color){const map=FIGHT_MAPS[mapId]||FIGHT_MAPS.canyon;const platform=map.platforms[index]||map.platforms[0];const x=platform.x+Math.max(12,(platform.w-36)/2);return newFighter(x,index===0?1:-1,platform.y-68,color)}
 
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
@@ -731,7 +731,7 @@ function renderFightLobby(g){
  const mapChoices=g.myRole==='P1'?'<section class="fightCustomizeBlock"><h3>Choose stage</h3><div class="fightMapGrid">'+Object.entries(FIGHT_MAPS).map(([id,m])=>'<button type="button" class="fightMapChoice '+(g.mapId===id?'selected':'')+'" data-lobby-map="'+id+'"><b>'+esc(m.name)+'</b><span>Play this stage</span></button>').join('')+'</div><button type="button" id="fightReady" class="fightReady" '+(!g.mapSelected?'disabled':'')+'>Ready</button></section>':'';
  const colors=FIGHT_COLORS.map(c=>'<button type="button" class="fightColorChoice '+(me.color===c?'selected':'')+'" data-lobby-color="'+c+'" style="--fighter-color:'+c+'" aria-label="Choose character color"></button>').join('');
  const status=g.myRole==='P1'?'Choose a stage to start the match.':'Player 1 is currently picking a stage. Once Player 1 picks, you will enter the game.';
- dlg('<div class="fightLobby"><header class="fightLobbyHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Customize your character before the match.</div></div><button id="lobbyLeave" class="fightLeave">Leave</button></header><div class="fightLobbyBody"><section class="fightPreviewPanel"><div class="fightPreviewLabel">YOUR CHARACTER</div><canvas id="fightPreview" width="240" height="260"></canvas><div class="fightPreviewName">'+playerLabel+'</div><div class="fightSub">'+(g.myRole==='P1'?'You choose the stage.':'Waiting for Player 1 to choose the stage.')+'</div></section><aside class="fightCustomize">'+mapChoices+'<section class="fightCustomizeBlock"><h3>Character customization</h3><div class="fightSub">Choose your fighter color.</div><div class="fightColorRow">'+colors+'</div></section><section class="fightCustomizeBlock"><h3>Weapons</h3><div class="fightWeaponBar"><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div><div class="fightWeaponSlot"><span>＋</span><small>Empty slot</small></div></div><div class="fightSub">Weapons will be added here.</div></section><div id="lobbyStatus" class="fightSub">'+esc(status)+'</div></aside></div></div>');
+ dlg('<div class="fightLobby"><header class="fightLobbyHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Customize your character before the match.</div></div><button id="lobbyLeave" class="fightLeave">Leave</button></header><div class="fightLobbyBody"><section class="fightPreviewPanel"><div class="fightPreviewLabel">YOUR CHARACTER</div><canvas id="fightPreview" width="240" height="260"></canvas><div class="fightPreviewName">'+playerLabel+'</div><div class="fightSub">'+(g.myRole==='P1'?'You choose the stage.':'Waiting for Player 1 to choose the stage.')+'</div></section><aside class="fightCustomize">'+mapChoices+'<section class="fightCustomizeBlock"><h3>Character customization</h3><div class="fightSub">Choose your fighter color.</div><div class="fightColorRow">'+colors+'</div></section><section class="fightCustomizeBlock"><h3>Weapons</h3><div class="fightWeaponBar"><div class="fightWeaponSlot"><span>⚔️</span><small>Sword · F</small></div><div class="fightWeaponSlot"><span>🔫</span><small>Blaster · G</small></div><div class="fightWeaponSlot"><span>🛡️</span><small>Shield · H</small></div></div><div class="fightSub">One-handed weapons. Hold H to raise your shield (16 shots or 4 sword hits). Right-click with sword equipped to dash.</div></section><div id="lobbyStatus" class="fightSub">'+esc(status)+'</div></aside></div></div>');
  const cv=$('fightPreview');if(cv){const c=cv.getContext('2d');c.clearRect(0,0,240,260);c.fillStyle='#0f172a';c.fillRect(0,0,240,260);c.fillStyle='#1e293b';c.fillRect(0,205,240,55);drawStickFigure(c,{...me,x:96,y:112,face:1,aimX:210,aimY:145},me.color,0)}
  $('dlg').querySelectorAll('[data-lobby-map]').forEach(b=>b.onclick=()=>{if(g.myRole!=='P1'||g.started)return;g.mapId=b.dataset.lobbyMap;g.mapSelected=true;LS.fightMap=g.mapId;g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];if(g.channel?.open)try{g.channel.send({type:'fight-map',room:g.room,from:S.me.id,mapId:g.mapId})}catch(e){}renderFightLobby(g)});
  const ready=$('fightReady');if(ready)ready.onclick=()=>{if(g.myRole!=='P1'||g.started||!g.mapSelected||!g.channel?.open)return;g.started=true;g.connected=true;g.status='Get ready…';g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];try{g.channel.send({type:'fight-start',room:g.room,from:S.me.id,mapId:g.mapId,players:g.players})}catch(e){g.started=false;g.status='Could not start match. Check connection.';renderFightLobby(g);return}g.countdownEnd=performance.now()+3500;renderFight(g);runFight(g)};
@@ -773,28 +773,28 @@ function attachFightConnection(g,conn,initiator){
  conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';if(g.myRole==='P1')renderFightInviteWaiting(g);else renderFightLobby(g)}});
 }
 function fightInput(e,down,g){
- const map={KeyA:'left',KeyD:'right',Space:'jump'};
+ const map={KeyA:'left',KeyD:'right',Space:'jump',KeyH:'shield'};
  if(map[e.code]){g.keys[map[e.code]]=down;e.preventDefault()}
  if(down&&!e.repeat&&e.code==='KeyF'){g.keys.swordToggle=(g.keys.swordToggle||0)+1;e.preventDefault()}
  if(down&&!e.repeat&&e.code==='KeyG'){g.keys.gunToggle=(g.keys.gunToggle||0)+1;e.preventDefault()}
 }
 function renderFight(g){
  document.body.classList.add('playingFight');
- dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+'A/D move · Space jump · F sword mode · G blaster mode · Aim with mouse · Left click attack/fire · Right click reload'+' <span>Blaster has a 32-shot magazine</span></footer></div>');
+ dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+'A/D move · Space jump · F sword · G blaster · Hold H shield · Aim with mouse · Left click attack/fire · Right-click dash with sword or reload blaster'+' <span>Blaster has a 32-shot magazine</span></footer></div>');
  $('dlg').classList.add('fightFullscreen');
  $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);window.removeEventListener('mousemove',g.mouseMove);window.removeEventListener('mousedown',g.mouseDown);window.removeEventListener('mouseup',g.mouseUp);window.removeEventListener('contextmenu',g.contextMenu);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('fightFullscreen');$('dlg').classList.add('hide')};
  if(g.keyDown)window.removeEventListener('keydown',g.keyDown);if(g.keyUp)window.removeEventListener('keyup',g.keyUp);
  if(g.mouseMove)window.removeEventListener('mousemove',g.mouseMove);if(g.mouseDown)window.removeEventListener('mousedown',g.mouseDown);if(g.mouseUp)window.removeEventListener('mouseup',g.mouseUp);if(g.contextMenu)window.removeEventListener('contextmenu',g.contextMenu);
  g.keyDown=e=>fightInput(e,true,g);g.keyUp=e=>fightInput(e,false,g);
  g.mouseMove=e=>{const cv=$('fightCanvas');if(!cv)return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*FIGHT_W/r.width,y=(e.clientY-r.top)*FIGHT_H/r.height;g.keys.aim={x:x+(g.camera||0),y};};
- g.mouseDown=e=>{if(e.target?.id!=='fightCanvas')return;if(e.button===0){g.keys.fire=true;e.preventDefault()}if(e.button===2){g.keys.reloadCount=(g.keys.reloadCount||0)+1;e.preventDefault()}};
+ g.mouseDown=e=>{if(e.target?.id!=='fightCanvas')return;if(e.button===0){g.keys.fire=true;e.preventDefault()}if(e.button===2){const me=g.players[g.myRole==='P1'?0:1];if(me?.weapon==='sword')g.keys.dashCount=(g.keys.dashCount||0)+1;else g.keys.reloadCount=(g.keys.reloadCount||0)+1;e.preventDefault()}};
  g.mouseUp=e=>{if(e.button===0)g.keys.fire=false;};g.contextMenu=e=>{if($('fightCanvas'))e.preventDefault()};
  window.addEventListener('keydown',g.keyDown);window.addEventListener('keyup',g.keyUp);window.addEventListener('mousemove',g.mouseMove);window.addEventListener('mousedown',g.mouseDown);window.addEventListener('mouseup',g.mouseUp);window.addEventListener('contextmenu',g.contextMenu);
  drawFight(g);
 }
 function drawStickFigure(ctx,p,color,camera){
  const sx=p.x-camera,sy=p.y,center=sx+18,phase=(p.vx||0)*.11;
- const moving=Math.abs(p.vx||0)>.2,step=moving?Math.sin(performance.now()/75+phase)*10:0;
+ const moving=Math.abs(p.vx||0)>.2||p.dashTimer>0,step=moving?Math.sin(performance.now()/75+phase)*10:0;
  const armSwing=moving?Math.sin(performance.now()/75+phase)*8:0;
  const attacking=p.attack>0,dir=p.face||1;
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=p.flash>0?'#fff':(p.color||color);ctx.lineWidth=7;
@@ -807,7 +807,7 @@ function drawStickFigure(ctx,p,color,camera){
  ctx.beginPath();ctx.moveTo(center,sy+49);ctx.lineTo(center+10-step,sy+68);ctx.stroke();
  const aimX=(p.aimX??(p.x+dir*180))-camera,aimY=p.aimY??(sy+35),angle=Math.atan2(aimY-(sy+36),aimX-center),handX=center+Math.cos(angle)*20,handY=sy+36+Math.sin(angle)*20;
  if(p.weapon==='sword'||p.weapon==='gun'||attacking){ctx.save();ctx.translate(handX,handY);ctx.rotate(angle);if(p.weapon==='sword'){ctx.fillStyle='#94a3b8';ctx.strokeStyle='#e2e8f0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-4);ctx.lineTo(48,0);ctx.lineTo(0,4);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#fbbf24';ctx.fillRect(-5,-8,8,16);ctx.fillStyle='#78350f';ctx.fillRect(-13,-3,10,6);if(attacking){ctx.strokeStyle='rgba(250,204,21,.7)';ctx.lineWidth=5;ctx.beginPath();ctx.arc(18,0,40,-.65,.65);ctx.stroke()}}else if(p.weapon==='gun'){ctx.fillStyle='#1e293b';ctx.strokeStyle='#7dd3fc';ctx.lineWidth=2;ctx.fillRect(0,-7,34,14);ctx.strokeRect(0,-7,34,14);ctx.fillStyle='#38bdf8';ctx.fillRect(22,-4,15,8);ctx.fillStyle='#475569';ctx.fillRect(7,6,10,12);ctx.fillStyle='#a5f3fc';ctx.fillRect(5,-3,7,6)}ctx.restore();}
- if(attacking&&p.weapon==='sword'){ctx.strokeStyle='rgba(250,204,21,.35)';ctx.lineWidth=10;ctx.beginPath();ctx.arc(center,sy+36,48,angle-.45,angle+.45);ctx.stroke();}
+ if(p.shieldActive&&!p.shieldBroken){ctx.save();ctx.translate(center+(p.face||1)*24,sy+39);ctx.strokeStyle='rgba(125,211,252,.95)';ctx.fillStyle='rgba(56,189,248,.20)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,0,31,-1.15,1.15);ctx.lineTo(0,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}if(p.dashTimer>0){ctx.strokeStyle='rgba(125,211,252,.45)';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(center-(p.face||1)*38,sy+35);ctx.lineTo(center-(p.face||1)*12,sy+35);ctx.stroke()}if(attacking&&p.weapon==='sword'){ctx.strokeStyle='rgba(250,204,21,.35)';ctx.lineWidth=10;ctx.beginPath();ctx.arc(center,sy+36,48,angle-.45,angle+.45);ctx.stroke();}
  ctx.restore();
 }
 function drawFight(g){
@@ -819,7 +819,7 @@ function drawFight(g){
  c.fillStyle='rgba(15,23,42,.32)';for(let i=0;i<9;i++){const px=((i*190-cam*.42)%1100+1100)%1100;c.beginPath();c.moveTo(px,390);c.lineTo(px+90,220+(i%3)*28);c.lineTo(px+190,390);c.fill()}
  map.platforms.forEach(p=>{const px=p.x-cam;if(px+p.w<0||px>FIGHT_W)return;c.fillStyle='#334155';c.fillRect(px,p.y,p.w,18);c.fillStyle='#34d399';c.fillRect(px,p.y,p.w,5);c.fillStyle='rgba(255,255,255,.18)';c.fillRect(px+8,p.y+8,Math.max(0,p.w-16),2)});
  c.fillStyle='#0f172a';c.fillRect(0,0,FIGHT_W,70);c.textAlign='center';c.font='bold 15px system-ui';c.fillStyle='#f8fafc';c.fillText('ROUND '+(g.round||1)+' / 10',FIGHT_W/2,22);c.font='12px system-ui';c.fillStyle='#cbd5e1';c.fillText('Rounds won: '+(g.roundWins?.[0]||0)+' - '+(g.roundWins?.[1]||0),FIGHT_W/2,43);c.textAlign='left';c.fillStyle='#2563eb';c.fillRect(24,29,280*Math.max(0,g.players[0].hp)/100,15);c.fillStyle='#ef4444';c.fillRect(FIGHT_W-304,29,280*Math.max(0,g.players[1].hp)/100,15);
- c.font='bold 17px system-ui';c.fillStyle='white';c.fillText('P1  '+g.players[0].hp+' HP',24,22);c.textAlign='right';c.fillText('P2  '+g.players[1].hp+' HP',FIGHT_W-24,22);c.textAlign='left';const mine=g.myRole==='P1'?g.players[0]:g.players[1];c.font='bold 14px system-ui';c.fillStyle='#e0f2fe';c.fillText(mine.weapon==='gun'?'BLASTER  '+mine.ammo+'/32'+(mine.reloadTimer?'  RELOADING':''):mine.weapon==='sword'?'SWORD EQUIPPED':'NO WEAPON',24,91);
+ c.font='bold 17px system-ui';c.fillStyle='white';c.fillText('P1  '+g.players[0].hp+' HP',24,22);c.textAlign='right';c.fillText('P2  '+g.players[1].hp+' HP',FIGHT_W-24,22);c.textAlign='left';const mine=g.myRole==='P1'?g.players[0]:g.players[1];c.font='bold 14px system-ui';c.fillStyle='#e0f2fe';c.fillText(mine.weapon==='gun'?'BLASTER  '+mine.ammo+'/32'+(mine.reloadTimer?'  RELOADING':''):mine.weapon==='sword'?'SWORD EQUIPPED':'NO WEAPON',24,91);c.fillStyle=mine.shieldBroken?'#fca5a5':'#bae6fd';c.fillText(mine.shieldBroken?'SHIELD BROKEN':'SHIELD '+(mine.shieldBullets??16)+'/16 shots · '+(mine.shieldSlashes??4)+'/4 slashes',24,112);
  g.players.forEach((p,i)=>drawStickFigure(c,p,i===0?'#60a5fa':'#fb7185',cam));
  (g.shots||[]).forEach(s=>{c.fillStyle='#a5f3fc';c.shadowColor='#38bdf8';c.shadowBlur=16;c.beginPath();c.ellipse(s.x-cam,s.y,12,5,Math.atan2(s.vy||0,s.vx),0,Math.PI*2);c.fill();c.shadowBlur=0});
  if(g.status&&(g.finished||g.status.includes('wins'))){c.fillStyle='rgba(2,6,23,.84)';c.fillRect(240,205,480,110);c.fillStyle='white';c.textAlign='center';c.font='bold 34px system-ui';c.fillText(g.status,480,270);c.textAlign='left'}
@@ -839,28 +839,28 @@ function runFight(g){
    if(g.roundEndingAt){if(now>=g.roundEndingAt){g.roundEndingAt=0;g.round++;if(g.round>10){g.finished=true;const winner=g.roundWins[0]===g.roundWins[1]?'Draw':g.roundWins[0]>g.roundWins[1]?'Player 1':'Player 2';g.status=winner==='Draw'?'It\'s a draw!':winner+' won!';}else{g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];g.shots=[];g.status='Round '+g.round+' — Fight!';}}else{if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:g.players,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}drawFight(g);g.raf=requestAnimationFrame(tick);return}}
    const ps=g.players,inputs=[g.keys,g.remoteKeys];
    ps.forEach((p,i)=>{
-    const k=inputs[i]||{},oldY=p.y;
+    const k=inputs[i]||{},oldY=p.y;p.shieldActive=!!k.shield&&!p.shieldBroken;p.weaponAnim=Math.max(0,(p.weaponAnim||0)-1);p.dashCooldown=Math.max(0,(p.dashCooldown||0)-1);
     p.vx=(k.left?-5.1:0)+(k.right?5.1:0);if(p.vx)p.face=p.vx>0?1:-1;
     if(k.jump&&!p.jumpWasDown&&p.onGround){p.vy=-14;p.onGround=false}p.jumpWasDown=!!k.jump;
     if((k.swordToggle||0)!==(p.swordToggleSeen||0)){p.swordToggleSeen=k.swordToggle||0;p.weapon=p.weapon==='sword'?'none':'sword'}
     if((k.gunToggle||0)!==(p.gunToggleSeen||0)){p.gunToggleSeen=k.gunToggle||0;p.weapon=p.weapon==='gun'?'none':'gun'}
     if(k.aim){p.aimX=k.aim.x;p.aimY=k.aim.y;const dx=p.aimX-(p.x+18);if(Math.abs(dx)>4)p.face=dx>0?1:-1}
-    if((k.reloadCount||0)!==(p.reloadSeen||0)){p.reloadSeen=k.reloadCount||0;if(p.weapon==='gun'&&p.ammo<32&&p.reloadTimer===0)p.reloadTimer=45}
+    if((k.reloadCount||0)!==(p.reloadSeen||0)){p.reloadSeen=k.reloadCount||0;if(p.weapon==='gun'&&p.ammo<32&&p.reloadTimer===0)p.reloadTimer=45}if((k.dashCount||0)!==(p.dashSeen||0)){p.dashSeen=k.dashCount||0;if(p.weapon==='sword'&&p.dashCooldown<=0){const a=Math.atan2((p.aimY??p.y+35)-(p.y+36),(p.aimX??p.x+p.face*180)-(p.x+18));p.dashVx=Math.cos(a)*15;p.dashVy=Math.sin(a)*15;p.dashTimer=8;p.dashCooldown=55;p.weaponAnim=8}}
     if(p.reloadTimer>0){p.reloadTimer--;if(p.reloadTimer===0)p.ammo=32}
     if(k.fire&&!p.fireWasDown&&p.weapon==='sword'&&p.attack<=0){p.attack=9;p.attackHit=false}p.fireWasDown=!!k.fire;
-    if(k.fire&&p.weapon==='gun'&&p.fireCd<=0&&p.ammo>0&&p.reloadTimer===0){const a=Math.atan2((p.aimY??(p.y+35))-(p.y+36),(p.aimX??(p.x+p.face*180))-(p.x+18));g.shots.push({x:p.x+18+Math.cos(a)*32,y:p.y+36+Math.sin(a)*20,vx:Math.cos(a)*14,vy:Math.sin(a)*14,owner:i});p.ammo--;p.fireCd=6}
+    if(k.fire&&p.weapon==='gun'&&p.fireCd<=0&&p.ammo>0&&p.reloadTimer===0){p.weaponAnim=3;const a=Math.atan2((p.aimY??(p.y+35))-(p.y+36),(p.aimX??(p.x+p.face*180))-(p.x+18));g.shots.push({x:p.x+18+Math.cos(a)*32,y:p.y+36+Math.sin(a)*20,vx:Math.cos(a)*14,vy:Math.sin(a)*14,owner:i});p.ammo--;p.fireCd=6}
     p.fireCd=Math.max(0,p.fireCd-1);
-    p.x=Math.max(0,Math.min(FIGHT_WORLD-40,p.x+p.vx));p.vy=Math.min(16,p.vy+.68);p.y+=p.vy;p.onGround=false;
+    if(p.dashTimer>0){p.x+=p.dashVx;p.y+=p.dashVy;p.dashTimer--}else{p.x+=p.vx;p.vy=Math.min(16,p.vy+.68);p.y+=p.vy}p.x=Math.max(0,Math.min(FIGHT_WORLD-40,p.x));p.onGround=false;
     for(const pl of (FIGHT_MAPS[g.mapId]||FIGHT_MAPS.canyon).platforms){if(p.vy>=0&&oldY+68<=pl.y+5&&p.y+68>=pl.y&&p.x+34>pl.x&&p.x<pl.x+pl.w){p.y=pl.y-68;p.vy=0;p.onGround=true}}
     if(p.y>FIGHT_H+120){p.hp=Math.max(0,p.hp-18);const spawn=spawnFightFighter(g.mapId,i,p.color);p.x=spawn.x;p.y=spawn.y;p.vx=0;p.vy=0;p.onGround=true}
     p.swordCd=Math.max(0,p.swordCd-1);p.shotCd=Math.max(0,p.shotCd-1);p.flash=Math.max(0,p.flash-1);p.attack=Math.max(0,p.attack-1);
     const other=ps[1-i];
     if(p.attack>0&&!p.attackHit){
       const dx=(other.x+18)-(p.x+18),dy=(other.y+35)-(p.y+36),a=Math.atan2(dy,dx),aim=Math.atan2((p.aimY??(p.y+35))-(p.y+36),(p.aimX??(p.x+p.face*180))-(p.x+18));
-     if(Math.abs(Math.atan2(Math.sin(a-aim),Math.cos(a-aim)))<.8&&Math.hypot(dx,dy)<95){other.hp=Math.max(0,other.hp-14);other.flash=9;p.attackHit=true;other.vx=Math.sign(dx||p.face)*7;other.vy=-4}
+     if(Math.abs(Math.atan2(Math.sin(a-aim),Math.cos(a-aim)))<.8&&Math.hypot(dx,dy)<95){if(other.shieldActive&&!other.shieldBroken&&other.face===-Math.sign(dx||1)){other.shieldSlashes=Math.max(0,(other.shieldSlashes??4)-1);other.shieldActive=false;if(other.shieldSlashes===0)other.shieldBroken=true;p.flash=7;p.vx=-Math.sign(dx||1)*5;p.vy=-3}else{other.hp=Math.max(0,other.hp-14);other.flash=9;other.vx=Math.sign(dx||p.face)*7;other.vy=-4}p.attackHit=true}
     }
    });
-   g.shots=g.shots.filter(s=>{s.x+=s.vx;s.y+=(s.vy||0);if(s.x<0||s.x>FIGHT_WORLD||s.y<0||s.y>FIGHT_H+300)return false;const p=ps[1-s.owner];if(s.x>p.x&&s.x<p.x+36&&s.y>p.y&&s.y<p.y+70){p.hp=Math.max(0,p.hp-5);p.flash=8;p.vx=Math.sign(s.vx)*4;p.vy=-2;return false}return true});
+   g.shots=g.shots.filter(s=>{s.x+=s.vx;s.y+=(s.vy||0);if(s.x<0||s.x>FIGHT_WORLD||s.y<0||s.y>FIGHT_H+300)return false;const p=ps[1-s.owner];if(s.x>p.x&&s.x<p.x+36&&s.y>p.y&&s.y<p.y+70){const shieldFront=(p.face||1)>0?s.x>=p.x+14:s.x<=p.x+22;if(p.shieldActive&&!p.shieldBroken&&shieldFront){p.shieldBullets=Math.max(0,(p.shieldBullets??16)-1);p.shieldActive=false;s.owner=1-s.owner;s.vx=-s.vx*1.05;s.vy=-s.vy;s.x+=s.vx>0?8:-8;if(p.shieldBullets===0)p.shieldBroken=true;return true}p.hp=Math.max(0,p.hp-5);p.flash=8;p.vx=Math.sign(s.vx)*4;p.vy=-2;return false}return true});
    if(!g.roundEndingAt&&(ps[0].hp<=0||ps[1].hp<=0)){const roundWinner=ps[0].hp<=0?1:0;g.roundWins[roundWinner]++;g.status='Player '+(roundWinner+1)+' wins round '+g.round+'!';g.roundEndingAt=now+2200;}
    if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:ps,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}
    drawFight(g);
@@ -870,7 +870,7 @@ function runFight(g){
     for(let i=0;i<2;i++){
      const p=g.players[i],t=g.targetPlayers[i];if(!p||!t)continue;
      for(const k of ['x','y','vx','vy','aimX','aimY'])if(Number.isFinite(t[k]))p[k]+=(t[k]-p[k])*.32;
-     for(const k of ['hp','face','flash','attack','attackHit','onGround','weapon','ammo','reloadTimer','fireCd','color'])if(t[k]!==undefined)p[k]=t[k];
+     for(const k of ['hp','face','flash','attack','attackHit','onGround','weapon','ammo','reloadTimer','fireCd','color','shieldBullets','shieldSlashes','shieldBroken','shieldActive','dashTimer','weaponAnim'])if(t[k]!==undefined)p[k]=t[k];
     }
    }
    drawFight(g);
