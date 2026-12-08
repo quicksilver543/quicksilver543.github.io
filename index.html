@@ -708,10 +708,11 @@ const FIGHT_MAPS={
 };
 const FIGHT_COLORS=['#60a5fa','#fb7185','#4ade80','#c084fc','#fbbf24','#f8fafc'];
 function newFighter(x,face,y=417,color='#60a5fa'){return{x,y,vx:0,vy:0,hp:100,face,flash:0,attack:0,attackHit:false,onGround:false,weapon:'none',ammo:32,reloadTimer:0,fireCd:0,aimX:x+face*180,aimY:y+35,color}}
+function spawnFightFighter(mapId,index,color){const map=FIGHT_MAPS[mapId]||FIGHT_MAPS.canyon;const platform=map.platforms[index]||map.platforms[0];const x=platform.x+Math.max(12,(platform.w-36)/2);return newFighter(x,index===0?1:-1,platform.y-68,color)}
 
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[newFighter(120,1,417,LS.fightColor||FIGHT_COLORS[0]),newFighter(620,-1,357,FIGHT_COLORS[1])],mapId:LS.fightMap||'canyon',shots:[],status:'Connecting to opponent…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[spawnFightFighter(LS.fightMap||'canyon',0,LS.fightColor||FIGHT_COLORS[0]),spawnFightFighter(LS.fightMap||'canyon',1,FIGHT_COLORS[1])],mapId:LS.fightMap||'canyon',shots:[],status:'Connecting to opponent…',round:1,roundWins:[0,0],roundEndingAt:0,finished:false,lastSend:0,raf:0,camera:0};
  platformerRemoteGame=g;renderFight(g);
  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderFight(g);return}
  if(myRole==='P2'){
@@ -804,7 +805,7 @@ function runFight(g){
   if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-input',room:g.room,from:S.me.id,keys:g.keys});g.lastSend=now}
   if(g.myRole==='P1'){
    if(g.finished){g.running=false;drawFight(g);return}
-   if(g.roundEndingAt){if(now>=g.roundEndingAt){g.roundEndingAt=0;g.round++;if(g.round>10){g.finished=true;const winner=g.roundWins[0]===g.roundWins[1]?'Draw':g.roundWins[0]>g.roundWins[1]?'Player 1':'Player 2';g.status='Final victor: '+winner+'!';}else{g.players=[newFighter(120,1,417,g.players[0].color),newFighter(620,-1,357,g.players[1].color)];g.shots=[];g.status='Round '+g.round+' — Fight!';}}else{if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:g.players,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}drawFight(g);g.raf=requestAnimationFrame(tick);return}}
+   if(g.roundEndingAt){if(now>=g.roundEndingAt){g.roundEndingAt=0;g.round++;if(g.round>10){g.finished=true;const winner=g.roundWins[0]===g.roundWins[1]?'Draw':g.roundWins[0]>g.roundWins[1]?'Player 1':'Player 2';g.status='Final victor: '+winner+'!';}else{g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];g.shots=[];g.status='Round '+g.round+' — Fight!';}}else{if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:g.players,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}drawFight(g);g.raf=requestAnimationFrame(tick);return}}
    const ps=g.players,inputs=[g.keys,g.remoteKeys];
    ps.forEach((p,i)=>{
     const k=inputs[i]||{},oldY=p.y;
@@ -820,7 +821,7 @@ function runFight(g){
     p.fireCd=Math.max(0,p.fireCd-1);
     p.x=Math.max(0,Math.min(FIGHT_WORLD-40,p.x+p.vx));p.vy=Math.min(16,p.vy+.68);p.y+=p.vy;p.onGround=false;
     for(const pl of (FIGHT_MAPS[g.mapId]||FIGHT_MAPS.canyon).platforms){if(p.vy>=0&&oldY+68<=pl.y+5&&p.y+68>=pl.y&&p.x+34>pl.x&&p.x<pl.x+pl.w){p.y=pl.y-68;p.vy=0;p.onGround=true}}
-    if(p.y>FIGHT_H+120){p.hp=Math.max(0,p.hp-18);p.x=i===0?120:620;p.y=100;p.vy=0}
+    if(p.y>FIGHT_H+120){p.hp=Math.max(0,p.hp-18);const spawn=spawnFightFighter(g.mapId,i,p.color);p.x=spawn.x;p.y=spawn.y;p.vx=0;p.vy=0;p.onGround=true}
     p.swordCd=Math.max(0,p.swordCd-1);p.shotCd=Math.max(0,p.shotCd-1);p.flash=Math.max(0,p.flash-1);p.attack=Math.max(0,p.attack-1);
     const other=ps[1-i];
     if(p.attack>0&&!p.attackHit){
