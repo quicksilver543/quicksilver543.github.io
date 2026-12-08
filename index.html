@@ -517,7 +517,10 @@ function attachGuessDataConnection(g,conn,initiator){
   else if(m.type==='guess-hint'&&g.myRole==='P2'&&Number.isInteger(m.guess)&&['higher','lower','correct'].includes(m.hint)){
    g.history.push({guess:m.guess,hint:m.hint});
    g.lastHint={guess:m.guess,hint:m.hint};g.challengeUsed=false;
-   if(m.hint==='correct'){g.phase='decision';g.status='Player 1 says your guess is correct. Stick with the answer or challenge it.'}
+   if(m.hint==='correct'){
+    if(g.forceTruth){g.phase='done';g.status='You caught the bluff and guessed the real number! You win! 🎉'}
+    else{g.phase='decision';g.status='Player 1 says your guess is correct. Stick with the answer or challenge it.'}
+   }
    else{g.phase='playing';g.status=m.hint==='higher'?'Player 1 says higher than '+m.guess+'.':'Player 1 says lower than '+m.guess+'.'}
    renderRemoteGuess();
   }
@@ -542,7 +545,7 @@ function attachGuessDataConnection(g,conn,initiator){
   else if(m.type==='guess-challenge-result'&&g.myRole==='P2'&&typeof m.truthful==='boolean'){
    g.challengeUsed=true;g.lastHint=null;
    if(m.truthful){g.phase='done';g.status='Player 1 was telling the truth. Player 1 wins.'}
-   else{g.phase='playing';g.status='You caught the bluff! Keep guessing — Player 1 must now give truthful hints.'}
+   else{g.phase='playing';g.forceTruth=true;g.status='You caught the bluff! Keep guessing — Player 1 must now give truthful hints.'}
    renderRemoteGuess();
   }
  });
