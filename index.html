@@ -707,7 +707,7 @@ const FIGHT_PLATFORMS=[
  {x:1130,y:250,w:180},{x:1660,y:285,w:170},{x:2450,y:220,w:180}
 ];
 function newFighter(x,face,y=417){return{x,y,vx:0,vy:0,hp:100,face,flash:0,swordCd:0,shotCd:0,attack:0,attackHit:false,onGround:false}}
-let platformerRemoteGame=null;
+
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
  const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[newFighter(120,1,417),newFighter(620,-1,357)],shots:[],status:'Connecting to opponent…',lastSend:0,raf:0,camera:0};
