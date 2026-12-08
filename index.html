@@ -521,8 +521,16 @@ function attachGuessDataConnection(g,conn,initiator){
    else{g.phase='playing';g.status=m.hint==='higher'?'Player 1 says higher than '+m.guess+'.':'Player 1 says lower than '+m.guess+'.'}
    renderRemoteGuess();
   }
-  else if(m.type==='guess-stick'&&g.myRole==='P1'&&m.from===g.opponentId){
-   g.phase='done';g.status='Player 2 accepted your answer. Game over.';renderRemoteGuess();
+  else if(m.type==='guess-stick'&&g.myRole==='P1'&&m.from===g.opponentId&&Number.isInteger(m.guess)){
+   const truthful=g.target===m.guess;
+   g.phase='done';g.status=truthful?'Player 2 stuck with the correct answer. Player 1 wins.':'Player 2 stuck with a bluff. Player 2 loses — the number was '+g.target+'.';
+   try{conn.send({type:'guess-stick-result',room:g.room,from:S.me.id,truthful,target:g.target})}catch(e){}
+   renderRemoteGuess();
+  }
+  else if(m.type==='guess-stick-result'&&g.myRole==='P2'&&typeof m.truthful==='boolean'&&Number.isInteger(m.target)){
+   g.phase='done';g.challengeUsed=true;
+   g.status=m.truthful?'You stuck with the correct answer — you lose!':'You lose! The number was '+m.target+'.';
+   renderRemoteGuess();
   }
   else if(m.type==='guess-challenge'&&g.myRole==='P1'&&m.hint==='correct'&&Number.isInteger(m.guess)&&g.target!==null){
    const truthful=(g.target===m.guess);
@@ -591,7 +599,7 @@ function renderRemoteGuess(){
  if($('stickGuess'))$('stickGuess').onclick=()=>{
   const h=g.lastHint;if(!h||g.phase!=='decision'||!g.channel)return;
   try{g.channel.send({type:'guess-stick',room:g.room,from:S.me.id,guess:h.guess})}catch(e){g.status='Could not accept answer: '+(e.message||'connection error');renderRemoteGuess();return}
-  g.phase='done';g.challengeUsed=true;g.status='You accepted Player 1’s answer. Game over!';renderRemoteGuess();
+  g.phase='waiting-stick-result';g.challengeUsed=true;g.status='Answer accepted — checking the secret number…';renderRemoteGuess();
  };
  if($('challengeGuess'))$('challengeGuess').onclick=()=>{
   const h=g.lastHint;if(!h||g.phase!=='decision'||g.challengeUsed||!g.channel)return;
