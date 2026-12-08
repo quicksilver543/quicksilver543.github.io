@@ -376,22 +376,23 @@ async function setupTttInvites(){
 async function joinRemoteTtt(room,opponentId,opponentName,myMark){
  if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);
  const ch=authClient.channel('ttt-room-'+room);
- tttRemoteRoom=ch;tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Playing',channel:ch};
+ tttRemoteRoom=ch;tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Playing',channel:ch,connected:myMark==='O'};
  ch.on('broadcast',{event:'move'},({payload})=>{
   const g=tttRemoteGame;if(!g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
   if(payload.mark!==g.turn||!Number.isInteger(payload.cell)||payload.cell<0||payload.cell>8||g.board[payload.cell])return;
   g.board[payload.cell]=payload.mark;g.turn=payload.mark==='X'?'O':'X';renderRemoteTtt();
  });
  ch.on('broadcast',{event:'restart'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.board=Array(9).fill('');tttRemoteGame.turn='X';renderRemoteTtt()}});
+ ch.on('broadcast',{event:'ready'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.connected=true;renderRemoteTtt()}});
  await new Promise((resolve,reject)=>{ch.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not connect to the game room.'))})});
- $('dlg').classList.add('hide');renderRemoteTtt();
+ $('dlg').classList.add('hide');if(myMark==='O')await ch.send({type:'broadcast',event:'ready',payload:{from:S.me.id}});renderRemoteTtt();
 }
 function renderRemoteTtt(){
  const g=tttRemoteGame;if(!g)return;
  const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
  const winner=wins.map(w=>g.board[w[0]]&&g.board[w[0]]===g.board[w[1]]&&g.board[w[1]]===g.board[w[2]]?g.board[w[0]]:null).find(Boolean),full=g.board.every(Boolean);
- const result=winner?(winner===g.myMark?'You win! 🎉':g.opponentName+' wins!'):full?'It’s a draw!':g.turn===g.myMark?'Your turn':'Waiting for '+g.opponentName+'…';
- dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · You are '+g.myMark+'</div><div class="gameBoard">'+g.board.map((v,i)=>'<button class="gameCell" data-cell="'+i+'" '+(v||winner||full||g.turn!==g.myMark?'disabled':'')+'>'+v+'</button>').join('')+'</div><div style="text-align:center;font-weight:600">'+result+'</div><button class="gameAction" id="restartRemote">Play again</button><button class="t" id="leaveRemote">Leave game</button></div>');
+ const result=winner?(winner===g.myMark?'You win! 🎉':g.opponentName+' wins!'):full?'It’s a draw!':!g.connected?'Waiting for '+g.opponentName+' to join…':g.turn===g.myMark?'Your turn':'Waiting for '+g.opponentName+'…';
+ dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · You are '+g.myMark+'</div><div class="gameBoard">'+g.board.map((v,i)=>'<button class="gameCell" data-cell="'+i+'" '+(v||winner||full||!g.connected||g.turn!==g.myMark?'disabled':'')+'>'+v+'</button>').join('')+'</div><div style="text-align:center;font-weight:600">'+result+'</div><button class="gameAction" id="restartRemote">Play again</button><button class="t" id="leaveRemote">Leave game</button></div>');
  $('dlg').querySelectorAll('[data-cell]').forEach(b=>b.onclick=async()=>{const cell=Number(b.dataset.cell);if(!tttRemoteGame||g.turn!==g.myMark||g.board[cell]||winner||full)return;g.board[cell]=g.myMark;g.turn=g.myMark==='X'?'O':'X';renderRemoteTtt();await g.channel?.send?.({type:'broadcast',event:'move',payload:{from:S.me.id,mark:g.myMark,cell}})});
  $('restartRemote').onclick=async()=>{g.board=Array(9).fill('');g.turn='X';renderRemoteTtt();if(tttRemoteRoom)await tttRemoteRoom.send({type:'broadcast',event:'restart',payload:{from:S.me.id}})};
  $('leaveRemote').onclick=()=>{if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
