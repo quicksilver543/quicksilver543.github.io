@@ -55,7 +55,7 @@ input{font:inherit;background:var(--sf);color:var(--tx);border:1px solid var(--o
 .sw{display:inline-block;width:28px;height:28px;border-radius:50%;cursor:pointer;margin:2px}.on{color:#34a853}
 .gameBoard{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;max-width:260px;margin:14px auto}.gameCell{height:76px;border-radius:14px;font-size:30px;padding:0;background:var(--sf2);color:var(--tx)}.gameCell:disabled{opacity:1}.gameAction{background:var(--sf2);color:var(--tx);padding:10px 14px}.gamePanel{display:flex;flex-direction:column;gap:12px}.gameChoices{display:grid;grid-template-columns:1fr;gap:9px}.gameChoices button{text-align:left;background:var(--sf2);color:var(--tx);padding:14px 16px;border-radius:16px}.gameChoices button:hover,.gameAction:hover{filter:brightness(.96)}\n@media(max-width:700px){.app{grid-template-columns:1fr}.app.chat .side{display:none}.app:not(.chat) .main{display:none}.m{max-width:85%}}
 
-.dlg.fightFullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;padding:0;margin:0;background:#020617;align-items:stretch;justify-content:stretch;overflow:hidden}
+.fightSetup{width:min(760px,94vw);max-height:88vh;overflow:auto;margin:auto}.fightSetup section{display:flex;flex-direction:column;gap:8px}.fightColorRow{display:flex;gap:10px;flex-wrap:wrap}.fightColorChoice{width:34px;height:34px;border-radius:50%;background:var(--fighter-color);border:3px solid #fff;box-shadow:0 0 0 1px #64748b}.fightColorChoice.selected{outline:3px solid #38bdf8;outline-offset:3px}.fightMapGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fightMapChoice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:66px;padding:12px;border:2px solid #475569;border-radius:12px;background:#172554;color:white;text-align:left}.fightMapChoice span{font-size:12px;color:#cbd5e1}.fightMapChoice.selected{border-color:#38bdf8;background:#1e3a8a}.fightMapChoice:hover{filter:brightness(1.12)}.fightShell{align-items:center}.fightHeader,.fightFooter{width:100%;box-sizing:border-box}.fightHeader{max-width:1280px}#fightCanvas{width:min(100%,1280px);height:auto;max-height:calc(100dvh - 112px);aspect-ratio:16/9;object-fit:contain;flex:1 1 auto;align-self:center}@media(max-width:650px){.fightMapGrid{grid-template-columns:1fr}.fightSetup{max-height:92vh}.fightHeader{max-width:none}}.dlg.fightFullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;padding:0;margin:0;background:#020617;align-items:stretch;justify-content:stretch;overflow:hidden}
 .dlg.fightFullscreen>.card{box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;border-radius:0;padding:0;gap:0;background:#071426;color:#f8fafc}
 .fightShell{box-sizing:border-box;height:100%;width:100%;display:flex;flex-direction:column;min-height:0;gap:0}
 .fightHeader{display:flex;align-items:center;gap:18px;padding:12px 20px;background:#071426;color:#f8fafc;flex:none}
@@ -700,17 +700,18 @@ function renderRemoteGuess(){
 
 let platformerRemoteGame=null;
 const FIGHT_W=960,FIGHT_H=540,FIGHT_WORLD=3600;
-const FIGHT_PLATFORMS=[
- {x:0,y:485,w:520},{x:610,y:425,w:260},{x:980,y:360,w:300},
- {x:1390,y:455,w:360},{x:1850,y:390,w:260},{x:2200,y:325,w:320},
- {x:2650,y:440,w:300},{x:3040,y:370,w:420},{x:450,y:300,w:150},
- {x:1130,y:250,w:180},{x:1660,y:285,w:170},{x:2450,y:220,w:180}
-];
-function newFighter(x,face,y=417){return{x,y,vx:0,vy:0,hp:100,face,flash:0,attack:0,attackHit:false,onGround:false,weapon:'none',ammo:32,reloadTimer:0,fireCd:0,aimX:x+face*180,aimY:y+35}}
+const FIGHT_MAPS={
+ canyon:{name:'Sunset Canyon',sky:['#0b1737','#244c78','#f59e0b'],platforms:[{x:0,y:485,w:520},{x:610,y:425,w:260},{x:980,y:360,w:300},{x:1390,y:455,w:360},{x:1850,y:390,w:260},{x:2200,y:325,w:320},{x:2650,y:440,w:300},{x:3040,y:370,w:420},{x:450,y:300,w:150},{x:1130,y:250,w:180},{x:1660,y:285,w:170},{x:2450,y:220,w:180}]},
+ city:{name:'Neon City',sky:['#090d2c','#253b78','#7c3aed'],platforms:[{x:0,y:485,w:620},{x:700,y:420,w:240},{x:1020,y:350,w:220},{x:1320,y:445,w:420},{x:1800,y:375,w:260},{x:2120,y:300,w:260},{x:2460,y:430,w:340},{x:2860,y:355,w:500},{x:400,y:330,w:160},{x:1100,y:230,w:180},{x:1650,y:265,w:190},{x:2350,y:210,w:170}]},
+ ice:{name:'Frozen Peaks',sky:['#102a43','#397a9c','#b8e7f5'],platforms:[{x:0,y:485,w:440},{x:520,y:410,w:300},{x:900,y:340,w:240},{x:1200,y:455,w:300},{x:1580,y:380,w:330},{x:1980,y:310,w:240},{x:2300,y:435,w:360},{x:2720,y:350,w:620},{x:360,y:280,w:180},{x:1030,y:220,w:180},{x:1700,y:245,w:170},{x:2450,y:200,w:190}]},
+ ruins:{name:'Ancient Ruins',sky:['#21152f','#754b48','#e8a66a'],platforms:[{x:0,y:485,w:560},{x:650,y:435,w:210},{x:960,y:365,w:340},{x:1400,y:450,w:250},{x:1740,y:390,w:330},{x:2160,y:315,w:240},{x:2480,y:445,w:300},{x:2860,y:370,w:480},{x:480,y:300,w:170},{x:1120,y:250,w:190},{x:1810,y:270,w:170},{x:2500,y:220,w:170}]}
+};
+const FIGHT_COLORS=['#60a5fa','#fb7185','#4ade80','#c084fc','#fbbf24','#f8fafc'];
+function newFighter(x,face,y=417,color='#60a5fa'){return{x,y,vx:0,vy:0,hp:100,face,flash:0,attack:0,attackHit:false,onGround:false,weapon:'none',ammo:32,reloadTimer:0,fireCd:0,aimX:x+face*180,aimY:y+35,color}}
 
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[newFighter(120,1,417),newFighter(620,-1,357)],shots:[],status:'Connecting to opponent…',lastSend:0,raf:0,camera:0};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[newFighter(120,1,417,LS.fightColor||FIGHT_COLORS[0]),newFighter(620,-1,357,FIGHT_COLORS[1])],mapId:LS.fightMap||'canyon',shots:[],status:'Connecting to opponent…',lastSend:0,raf:0,camera:0};
  platformerRemoteGame=g;renderFight(g);
  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderFight(g);return}
  if(myRole==='P2'){
@@ -723,17 +724,17 @@ function attachFightConnection(g,conn,initiator){
  g.channel=conn;
  conn.on('open',()=>{
   if(platformerRemoteGame!==g)return;
-  if(initiator){g.status='Joining game…';try{conn.send({type:'fight-join',room:g.room,from:S.me.id})}catch(e){g.status='Could not send join request: '+(e.message||'connection error')}}
+  if(initiator){g.status='Joining game…';try{conn.send({type:'fight-join',room:g.room,from:S.me.id,appearance:{color:LS.fightColor||FIGHT_COLORS[0]}})}catch(e){g.status='Could not send join request: '+(e.message||'connection error')}}
   else g.status='Connection opened — confirming player…';
   renderFight(g);
  });
  conn.on('data',m=>{
   if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
   if(m.type==='fight-join'&&g.myRole==='P1'){
-   g.connected=true;g.status='Fight!';
-   try{conn.send({type:'fight-ready',room:g.room,from:S.me.id})}catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
+   g.connected=true;g.status='Fight!';if(m.appearance?.color)g.players[1].color=m.appearance.color;
+   try{conn.send({type:'fight-ready',room:g.room,from:S.me.id,mapId:g.mapId,appearance:{color:g.players[0].color}})}catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
    renderFight(g);if(g.connected)runFight(g);
-  }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
+  }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
   else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
   else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
    g.players=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';drawFight(g)
@@ -767,7 +768,7 @@ function drawStickFigure(ctx,p,color,camera){
  const moving=Math.abs(p.vx||0)>.2,step=moving?Math.sin(performance.now()/75+phase)*10:0;
  const armSwing=moving?Math.sin(performance.now()/75+phase)*8:0;
  const attacking=p.attack>0,dir=p.face||1;
- ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=p.flash>0?'#fff':color;ctx.lineWidth=7;
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=p.flash>0?'#fff':(p.color||color);ctx.lineWidth=7;
  ctx.beginPath();ctx.arc(center,sy+11,10,0,Math.PI*2);ctx.stroke();
  ctx.lineWidth=8;
  ctx.beginPath();ctx.moveTo(center,sy+22);ctx.lineTo(center,sy+49);ctx.stroke();
@@ -784,10 +785,10 @@ function drawFight(g){
  const cv=$('fightCanvas');if(!cv)return;const c=cv.getContext('2d');
  const me=g.myRole==='P1'?g.players[0]:g.players[1];g.camera=Math.max(0,Math.min(FIGHT_WORLD-FIGHT_W,me.x-FIGHT_W*.42));
  const cam=g.camera;
- const grad=c.createLinearGradient(0,0,0,FIGHT_H);grad.addColorStop(0,'#0b1737');grad.addColorStop(.55,'#244c78');grad.addColorStop(1,'#f59e0b');c.fillStyle=grad;c.fillRect(0,0,FIGHT_W,FIGHT_H);
+ const map=FIGHT_MAPS[g.mapId]||FIGHT_MAPS.canyon;const grad=c.createLinearGradient(0,0,0,FIGHT_H);grad.addColorStop(0,map.sky[0]);grad.addColorStop(.55,map.sky[1]);grad.addColorStop(1,map.sky[2]);c.fillStyle=grad;c.fillRect(0,0,FIGHT_W,FIGHT_H);
  for(let i=0;i<65;i++){const px=((i*173-cam*.22)%FIGHT_W+FIGHT_W)%FIGHT_W,py=(i*83)%300;c.fillStyle='rgba(255,255,255,.55)';c.fillRect(px,py,2,2)}
  c.fillStyle='rgba(15,23,42,.32)';for(let i=0;i<9;i++){const px=((i*190-cam*.42)%1100+1100)%1100;c.beginPath();c.moveTo(px,390);c.lineTo(px+90,220+(i%3)*28);c.lineTo(px+190,390);c.fill()}
- FIGHT_PLATFORMS.forEach(p=>{const px=p.x-cam;if(px+p.w<0||px>FIGHT_W)return;c.fillStyle='#334155';c.fillRect(px,p.y,p.w,18);c.fillStyle='#34d399';c.fillRect(px,p.y,p.w,5);c.fillStyle='rgba(255,255,255,.18)';c.fillRect(px+8,p.y+8,Math.max(0,p.w-16),2)});
+ map.platforms.forEach(p=>{const px=p.x-cam;if(px+p.w<0||px>FIGHT_W)return;c.fillStyle='#334155';c.fillRect(px,p.y,p.w,18);c.fillStyle='#34d399';c.fillRect(px,p.y,p.w,5);c.fillStyle='rgba(255,255,255,.18)';c.fillRect(px+8,p.y+8,Math.max(0,p.w-16),2)});
  c.fillStyle='#0f172a';c.fillRect(0,0,FIGHT_W,70);c.fillStyle='#2563eb';c.fillRect(24,29,280*Math.max(0,g.players[0].hp)/100,15);c.fillStyle='#ef4444';c.fillRect(FIGHT_W-304,29,280*Math.max(0,g.players[1].hp)/100,15);
  c.font='bold 17px system-ui';c.fillStyle='white';c.fillText('P1  '+g.players[0].hp+' HP',24,22);c.textAlign='right';c.fillText('P2  '+g.players[1].hp+' HP',FIGHT_W-24,22);c.textAlign='left';const mine=g.myRole==='P1'?g.players[0]:g.players[1];c.font='bold 14px system-ui';c.fillStyle='#e0f2fe';c.fillText(mine.weapon==='gun'?'BLASTER  '+mine.ammo+'/32'+(mine.reloadTimer?'  RELOADING':''):mine.weapon==='sword'?'SWORD EQUIPPED':'NO WEAPON',24,91);
  g.players.forEach((p,i)=>drawStickFigure(c,p,i===0?'#60a5fa':'#fb7185',cam));
@@ -816,7 +817,7 @@ function runFight(g){
     if(k.fire&&p.weapon==='gun'&&p.fireCd<=0&&p.ammo>0&&p.reloadTimer===0){const a=Math.atan2((p.aimY??(p.y+35))-(p.y+36),(p.aimX??(p.x+p.face*180))-(p.x+18));g.shots.push({x:p.x+18+Math.cos(a)*32,y:p.y+36+Math.sin(a)*20,vx:Math.cos(a)*14,vy:Math.sin(a)*14,owner:i});p.ammo--;p.fireCd=6}
     p.fireCd=Math.max(0,p.fireCd-1);
     p.x=Math.max(0,Math.min(FIGHT_WORLD-40,p.x+p.vx));p.vy=Math.min(16,p.vy+.68);p.y+=p.vy;p.onGround=false;
-    for(const pl of FIGHT_PLATFORMS){if(p.vy>=0&&oldY+68<=pl.y+5&&p.y+68>=pl.y&&p.x+34>pl.x&&p.x<pl.x+pl.w){p.y=pl.y-68;p.vy=0;p.onGround=true}}
+    for(const pl of (FIGHT_MAPS[g.mapId]||FIGHT_MAPS.canyon).platforms){if(p.vy>=0&&oldY+68<=pl.y+5&&p.y+68>=pl.y&&p.x+34>pl.x&&p.x<pl.x+pl.w){p.y=pl.y-68;p.vy=0;p.onGround=true}}
     if(p.y>FIGHT_H+120){p.hp=Math.max(0,p.hp-18);p.x=i===0?120:620;p.y=100;p.vy=0}
     p.swordCd=Math.max(0,p.swordCd-1);p.shotCd=Math.max(0,p.shotCd-1);p.flash=Math.max(0,p.flash-1);p.attack=Math.max(0,p.attack-1);
     const other=ps[1-i];
@@ -836,9 +837,14 @@ function runFight(g){
 }
 function platformer(){
  const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
+ const mapId=LS.fightMap||'canyon',color=LS.fightColor||FIGHT_COLORS[0];
+ const mapButtons=Object.entries(FIGHT_MAPS).map(([id,m])=>'<button type="button" class="fightMapChoice '+(id===mapId?'selected':'')+'" data-fight-map="'+id+'"><b>'+esc(m.name)+'</b><span>Choose map</span></button>').join('');
+ const colorButtons=FIGHT_COLORS.map(c=>'<button type="button" class="fightColorChoice '+(c===color?'selected':'')+'" data-fight-color="'+c+'" style="--fighter-color:'+c+'" aria-label="Choose character color"></button>').join('');
  if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=()=>{const b=$('dlg');b.classList.add('hide');$('games').click()};return}
- dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Online Platform Fighter</h2><div class="sub">Choose a friend to invite. They must be online in the app.</div><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');
+ dlg('<div class="gamePanel fightSetup"><h2 style="margin:0">⚔️ Platform Fighter</h2><div class="sub">Customize your fighter and choose any arena.</div><section><b>Character color</b><div class="fightColorRow">'+colorButtons+'</div></section><section><b>Choose map</b><div class="fightMapGrid">'+mapButtons+'</div></section><section><b>Invite a friend</b><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div></section><button class="t" id="gameBack">← All games</button></div>');
  $('gameBack').onclick=()=>$('games').click();
+ $('dlg').querySelectorAll('[data-fight-map]').forEach(b=>b.onclick=()=>{LS.fightMap=b.dataset.fightMap;platformer()});
+ $('dlg').querySelectorAll('[data-fight-color]').forEach(b=>b.onclick=()=>{LS.fightColor=b.dataset.fightColor;platformer()});
  $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.onclick=async()=>{
   const c=contacts.find(x=>String(x.id)===String(b.dataset.fightInvite));if(!c)return;
   b.disabled=true;
