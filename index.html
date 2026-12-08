@@ -714,7 +714,9 @@ function fightInput(e,down,g){
 }
 function renderFight(g){
  dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Platform Fighter · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · '+(g.myRole==='P1'?'Player 1':'Player 2')+'</div><div id="fightStatus" style="text-align:center;font-weight:600">'+esc(g.status)+'</div><canvas id="fightCanvas" width="760" height="400" style="width:100%;max-width:760px;background:#dbeafe;border-radius:14px;border:2px solid var(--ol);touch-action:none"></canvas><div class="sub">'+(g.myRole==='P1'?'WASD to move/jump':'Arrow keys to move/jump')+' · '+(g.myRole==='P1'?'F sword · G energy bolt':'/ sword · . energy bolt')+'</div><div class="sub">Land hits to lower your opponent’s health. First to 0 loses.</div><button class="t" id="leaveFight">Leave game</button></div>');
- $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;$('dlg').classList.add('hide')};
+ $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;$('dlg').classList.add('hide')};
+ g.keyDown=e=>fightInput(e,true,g);g.keyUp=e=>fightInput(e,false,g);
+ window.addEventListener('keydown',g.keyDown);window.addEventListener('keyup',g.keyUp);
  drawFight(g);
 }
 function drawFight(g){
