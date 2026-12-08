@@ -57,14 +57,14 @@ input{font:inherit;background:var(--sf);color:var(--tx);border:1px solid var(--o
 
 .fightSetup{width:min(760px,94vw);max-height:88vh;overflow:auto;margin:auto}.fightSetup section{display:flex;flex-direction:column;gap:8px}.fightColorRow{display:flex;gap:10px;flex-wrap:wrap}.fightColorChoice{width:34px;height:34px;border-radius:50%;background:var(--fighter-color);border:3px solid #fff;box-shadow:0 0 0 1px #64748b}.fightColorChoice.selected{outline:3px solid #38bdf8;outline-offset:3px}.fightMapGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fightMapChoice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:66px;padding:12px;border:2px solid #475569;border-radius:12px;background:#172554;color:white;text-align:left}.fightMapChoice span{font-size:12px;color:#cbd5e1}.fightMapChoice.selected{border-color:#38bdf8;background:#1e3a8a}.fightMapChoice:hover{filter:brightness(1.12)}.fightShell{align-items:center}.fightHeader,.fightFooter{width:100%;box-sizing:border-box}.fightHeader{max-width:1280px}#fightCanvas{width:min(100%,1280px);height:auto;max-height:calc(100dvh - 112px);aspect-ratio:16/9;object-fit:contain;flex:1 1 auto;align-self:center}@media(max-width:650px){.fightMapGrid{grid-template-columns:1fr}.fightSetup{max-height:92vh}.fightHeader{max-width:none}}.dlg.fightFullscreen{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;padding:0;margin:0;background:#020617;align-items:stretch;justify-content:stretch;overflow:hidden}
 .dlg.fightFullscreen>.card{box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;border-radius:0;padding:0;gap:0;background:#071426;color:#f8fafc}
-.fightShell{box-sizing:border-box;height:100%;width:100%;display:flex;flex-direction:column;min-height:0;gap:0}
-.fightHeader{display:flex;align-items:center;gap:18px;padding:12px 20px;background:#071426;color:#f8fafc;flex:none}
+.fightShell{box-sizing:border-box;height:100%;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;gap:0}
+.fightHeader{display:flex;align-items:center;gap:18px;padding:12px 20px;background:#071426;color:#f8fafc;flex:none;width:min(100%,1100px)}
 .fightHeader h2{font-size:18px;letter-spacing:2px;margin:0}
 .fightSub,.fightFooter{font-size:13px;color:#cbd5e1}
 #fightStatus{margin-left:auto;font-weight:700;color:#fde68a;text-align:right}
 .fightLeave{background:#be123c;color:white;border-radius:12px;padding:9px 16px}
-#fightCanvas{display:block;width:100%;height:100%;flex:1;min-height:0;object-fit:fill;background:#102a43;touch-action:none}
-.fightFooter{padding:10px 18px;background:#071426;display:flex;justify-content:space-between;gap:10px;flex:none}
+#fightCanvas{display:block;box-sizing:border-box;width:min(100%,1100px);height:auto;max-height:calc(100dvh - 116px);aspect-ratio:16/9;flex:0 1 auto;min-height:0;max-width:100%;object-fit:contain;align-self:center;background:#102a43;touch-action:none}
+.fightFooter{padding:10px 18px;background:#071426;display:flex;justify-content:space-between;gap:10px;flex:none;width:min(100%,1100px);box-sizing:border-box}
 body.playingFight{overflow:hidden}
 @media(max-width:650px){.fightHeader{padding:8px 10px;gap:8px}.fightHeader h2{font-size:13px}.fightSub{font-size:11px}.fightFooter{font-size:11px;flex-direction:column;padding:6px 10px}.fightLeave{padding:7px 10px}}
 </style></head><body>
@@ -744,14 +744,14 @@ function attachFightConnection(g,conn,initiator){
  conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';renderFight(g)}});
 }
 function fightInput(e,down,g){
- const map={KeyA:'left',KeyD:'right',KeyW:'jump'};
+ const map={KeyA:'left',KeyD:'right',Space:'jump'};
  if(map[e.code]){g.keys[map[e.code]]=down;e.preventDefault()}
  if(down&&!e.repeat&&e.code==='KeyF'){g.keys.swordToggle=(g.keys.swordToggle||0)+1;e.preventDefault()}
  if(down&&!e.repeat&&e.code==='KeyG'){g.keys.gunToggle=(g.keys.gunToggle||0)+1;e.preventDefault()}
 }
 function renderFight(g){
  document.body.classList.add('playingFight');
- dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+'WASD move/jump · F sword mode · G blaster mode · Aim with mouse · Left click attack/fire · Right click reload'+' <span>Blaster has a 32-shot magazine</span></footer></div>');
+ dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+'A/D move · Space jump · F sword mode · G blaster mode · Aim with mouse · Left click attack/fire · Right click reload'+' <span>Blaster has a 32-shot magazine</span></footer></div>');
  $('dlg').classList.add('fightFullscreen');
  $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);window.removeEventListener('mousemove',g.mouseMove);window.removeEventListener('mousedown',g.mouseDown);window.removeEventListener('mouseup',g.mouseUp);window.removeEventListener('contextmenu',g.contextMenu);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.remove('fightFullscreen');$('dlg').classList.add('hide')};
  if(g.keyDown)window.removeEventListener('keydown',g.keyDown);if(g.keyUp)window.removeEventListener('keyup',g.keyUp);
