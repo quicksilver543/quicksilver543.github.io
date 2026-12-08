@@ -385,14 +385,16 @@ function setupTttInvites(){
   tttSeenInvites.add(invite.id);
   const isGuess=String(invite.room||'').trim().toLowerCase().startsWith('guess');
   const isRps=String(invite.room||'').trim().toLowerCase().startsWith('rps-');
-  dlg('<h2 style="margin:0">'+(isGuess?'🔢 Guess the Number invitation':isRps?'✊ Rock Paper Scissors invitation':'⭕ Tic-Tac-Toe invitation')+'</h2><div>'+esc(invite.sender_name||'A friend')+' (@'+esc(invite.sender_username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
+  const isFight=String(invite.room||'').trim().toLowerCase().startsWith('fight-');
+  dlg('<h2 style="margin:0">'+(isFight?'⚔️ Platform Fighter invitation':isGuess?'🔢 Guess the Number invitation':isRps?'✊ Rock Paper Scissors invitation':'⭕ Tic-Tac-Toe invitation')+'</h2><div>'+esc(invite.sender_name||'A friend')+' (@'+esc(invite.sender_username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
   $('declineTtt').onclick=async()=>{try{await authClient.from('ttt_invites').update({status:'declined'}).eq('id',invite.id)}catch(e){console.warn(e)}$('dlg').classList.add('hide')};
   $('acceptTtt').onclick=async()=>{
    $('acceptTtt').disabled=true;
    try{
     const {error}=await authClient.from('ttt_invites').update({status:'accepted'}).eq('id',invite.id);
     if(error)throw error;
-    if(isGuess)joinRemoteGuess(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'P2');
+    if(isFight)joinRemoteFight(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'P2');
+    else if(isGuess)joinRemoteGuess(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'P2');
     else if(isRps)joinRemoteRps(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'P2');
     else await joinRemoteTtt(invite.room,invite.sender_id,invite.sender_username,invite.sender_name||invite.sender_username,'O');
    }catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}
@@ -429,6 +431,8 @@ function joinRemoteTtt(room,opponentId,opponentUsername,opponentName,myMark){
  }
 }
 function handleTttPeerConnection(conn){
+ const fg=platformerRemoteGame;
+ if(fg&&fg.myRole==='P1'&&conn.peer===PID(fg.opponentUsername)){attachFightConnection(fg,conn,false);return}
  const rg=rpsRemoteGame;
  if(rg&&rg.myRole==='P1'&&conn.peer===PID(rg.opponentUsername)){handleRpsPeerConnection(conn);return}
  const gg=guessRemoteGame;
@@ -680,10 +684,117 @@ function renderRemoteGuess(){
  };
  $('leaveGuess').onclick=()=>{if(g.channel){try{g.channel.close()}catch(e){}}if(guessRemoteRoom===g.channel)guessRemoteRoom=null;guessRemoteGame=null;$('dlg').classList.add('hide')};
 }
+
+let platformerRemoteGame=null;
+function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
+ const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[{x:100,y:300,vx:0,vy:0,hp:100,face:1,cd:0,flash:0},{x:620,y:300,vx:0,vy:0,hp:100,face:-1,cd:0,flash:0}],shots:[],status:'Connecting to opponent…',lastSend:0,raf:0};
+ platformerRemoteGame=g;renderFight(g);
+ if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderFight(g);return}
+ if(myRole==='P2'){
+  const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});
+  attachFightConnection(g,conn,true);
+ }else{g.status='Waiting for '+opponentName+' to accept…';renderFight(g)}
+}
+function attachFightConnection(g,conn,initiator){
+ g.channel=conn;
+ conn.on('open',()=>{if(platformerRemoteGame!==g)return;g.connected=true;g.status='Fight!';if(initiator)conn.send({type:'fight-join',room:g.room,from:S.me.id});renderFight(g);runFight(g)});
+ conn.on('data',m=>{if(platformerRemoteGame!==g||!m||m.room!==g.room)return;
+  if(m.type==='fight-join'&&g.myRole==='P1'&&m.from===g.opponentId){g.connected=true;g.status='Fight!';conn.send({type:'fight-ready',room:g.room,from:S.me.id});renderFight(g);runFight(g)}
+  else if(m.type==='fight-ready'&&g.myRole==='P2'){g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
+  else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
+  else if(m.type==='fight-state'&&g.myRole==='P2'){g.players=m.players;g.shots=m.shots||[];g.status=m.status||'Fight!';drawFight(g)}
+ });
+ conn.on('close',()=>{if(platformerRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected.';cancelAnimationFrame(g.raf);renderFight(g)});
+ conn.on('error',()=>{if(platformerRemoteGame===g){g.status='Connection error. Leave and invite again.';renderFight(g)}});
+}
+function fightInput(e,down,g){
+ const map=g.myRole==='P1'?{KeyA:'left',KeyD:'right',KeyW:'jump',KeyF:'sword',KeyG:'shot'}:{ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Slash:'sword',Period:'shot'};
+ if(map[e.code]){g.keys[map[e.code]]=down;e.preventDefault()}
+}
+function renderFight(g){
+ dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Platform Fighter · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · '+(g.myRole==='P1'?'Player 1':'Player 2')+'</div><div id="fightStatus" style="text-align:center;font-weight:600">'+esc(g.status)+'</div><canvas id="fightCanvas" width="760" height="400" style="width:100%;max-width:760px;background:#dbeafe;border-radius:14px;border:2px solid var(--ol);touch-action:none"></canvas><div class="sub">'+(g.myRole==='P1'?'WASD to move/jump':'Arrow keys to move/jump')+' · '+(g.myRole==='P1'?'F sword · G energy bolt':'/ sword · . energy bolt')+'</div><div class="sub">Land hits to lower your opponent’s health. First to 0 loses.</div><button class="t" id="leaveFight">Leave game</button></div>');
+ $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;$('dlg').classList.add('hide')};
+ drawFight(g);
+}
+function drawFight(g){
+ const cv=$('fightCanvas');if(!cv)return;const x=cv.getContext('2d');x.clearRect(0,0,760,400);
+ x.fillStyle='#bfdbfe';x.fillRect(0,0,760,400);x.fillStyle='#64748b';x.fillRect(0,360,760,40);
+ x.fillStyle='#2563eb';x.fillRect(25,18,Math.max(0,300*g.players[0].hp/100),16);x.fillStyle='#dc2626';x.fillRect(435,18,Math.max(0,300*g.players[1].hp/100),16);
+ x.fillStyle='#1e293b';x.font='bold 14px sans-serif';x.fillText('P1 '+g.players[0].hp+' HP',25,14);x.fillText('P2 '+g.players[1].hp+' HP',435,14);
+ g.players.forEach((p,i)=>{x.fillStyle=p.flash>0?'#fff':i===0?'#2563eb':'#dc2626';x.fillRect(p.x,p.y,34,60);x.fillStyle='#fff';x.fillRect(p.x+7,p.y+10,6,6);x.fillRect(p.x+21,p.y+10,6,6);x.fillStyle='#0f172a';x.fillRect(p.x+(p.face===1?28:-10),p.y+30,16,7)});
+ (g.shots||[]).forEach(s=>{x.fillStyle='#f59e0b';x.beginPath();x.arc(s.x,s.y,7,0,Math.PI*2);x.fill()});
+ if(g.status&&g.status.includes('wins')){x.fillStyle='rgba(15,23,42,.72)';x.fillRect(180,145,400,90);x.fillStyle='white';x.font='bold 30px sans-serif';x.textAlign='center';x.fillText(g.status,380,200);x.textAlign='left'}
+}
+function runFight(g){
+ if(g.running)return;g.running=true;
+ const tick=()=>{
+  if(platformerRemoteGame!==g||!g.connected)return;
+  const now=performance.now();
+  if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>45){g.channel.send({type:'fight-input',room:g.room,keys:g.keys});g.lastSend=now}
+  if(g.myRole==='P1'){
+   const ps=g.players,inputs=[g.keys,g.remoteKeys];
+   ps.forEach((p,i)=>{const k=inputs[i]||{};p.vx=(k.left?-4:0)+(k.right?4:0);if(k.jump&&p.y>=300)p.vy=-12;p.vy+=.55;p.x=Math.max(0,Math.min(726,p.x+p.vx));p.y=Math.min(300,p.y+p.vy);if(p.y>=300)p.vy=0;if(p.vx)p.face=p.vx>0?1:-1;p.cd=Math.max(0,p.cd-1);p.flash=Math.max(0,p.flash-1);
+    const other=ps[1-i];if(k.sword&&p.cd===0){p.cd=24;if(Math.abs((p.x+17)-(other.x+17))<68&&Math.abs(p.y-other.y)<55){other.hp=Math.max(0,other.hp-12);other.flash=8}}
+    if(k.shot&&p.cd===0){p.cd=22;g.shots.push({x:p.x+17+p.face*20,y:p.y+30,vx:p.face*8,owner:i})}
+   });
+   g.shots=g.shots.filter(s=>{s.x+=s.vx;if(s.x<0||s.x>760)return false;const p=ps[1-s.owner];if(s.x>p.x&&s.x<p.x+34&&s.y>p.y&&s.y<p.y+60){p.hp=Math.max(0,p.hp-8);p.flash=8;return false}return true});
+   if(ps[0].hp<=0)g.status='Player 2 wins!';else if(ps[1].hp<=0)g.status='Player 1 wins!';
+   if(g.channel?.open&&now-g.lastSend>45){g.channel.send({type:'fight-state',room:g.room,players:ps,shots:g.shots,status:g.status});g.lastSend=now}
+   drawFight(g);
+  }
+  if(g.status.includes('wins')){g.running=false;return}
+  g.raf=requestAnimationFrame(tick);
+ };g.raf=requestAnimationFrame(tick);
+}
+function platformer(){
+ const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
+ if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=menu;return}
+ dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Online Platform Fighter</h2><div class="sub">Choose a friend to invite. They must be online in the app.</div><div class="gameChoices">'+contacts.map(c=>'<button data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <div class="sub">@'+esc(c.user)+'</div></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');$('gameBack').onclick=menu;
+ $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.onclick=async()=>{
+  const c=contacts.find(v=>v.id===b.dataset.fightInvite);if(!c)return;b.disabled=true;
+  try{const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');await setupTttInvites();joinRemoteFight(room,c.id,c.user,c.name,'P1');
+   const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid(),statusCh=authClient.channel('fight-invite-status-'+inviteId);
+   statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{if(!platformerRemoteGame||platformerRemoteGame.room!==room)return;if(row.status==='declined'){toast(c.name+' declined.');if(platformerRemoteGame.channel)platformerRemoteGame.channel.close();platformerRemoteGame=null}});
+   await new Promise((resolve,reject)=>statusCh.subscribe(s=>{if(s==='SUBSCRIBED')resolve();if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')reject(new Error('Could not listen for invitation response.'))}));
+   const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});if(error)throw error;
+   platformerRemoteGame.status='Invitation sent — waiting for '+c.name+'…';renderFight(platformerRemoteGame);
+  }catch(e){dlg('<div class="gamePanel"><h2>Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button id="inviteBack">Back</button></div>');$('inviteBack').onclick=platformer;b.disabled=false}
+ });
+}
+function snake(){
+ let s=[{x:8,y:8},{x:7,y:8},{x:6,y:8}],d={x:1,y:0},food={x:13,y:8},score=0,over=false;
+ dlg('<div class="gamePanel"><h2>🐍 Snake</h2><div class="sub">Use WASD or arrow keys. Eat the dots and avoid walls and yourself.</div><canvas id="soloCanvas" width="400" height="400" style="width:min(100%,400px);margin:auto;background:#0f172a;border-radius:12px"></canvas><div id="soloScore" style="text-align:center;font-weight:700">Score: 0</div><button id="soloAgain">Restart</button><button class="t" id="gameBack">← All games</button></div>');
+ const cv=$('soloCanvas'),ctx=cv.getContext('2d');let timer;
+ const draw=()=>{ctx.fillStyle='#0f172a';ctx.fillRect(0,0,400,400);ctx.fillStyle='#22c55e';s.forEach(p=>ctx.fillRect(p.x*20+1,p.y*20+1,18,18));ctx.fillStyle='#ef4444';ctx.fillRect(food.x*20+3,food.y*20+3,14,14);$('soloScore').textContent='Score: '+score+(over?' · Game over':'')};
+ const step=()=>{if(over)return;const h={x:s[0].x+d.x,y:s[0].y+d.y};if(h.x<0||h.x>=20||h.y<0||h.y>=20||s.some(p=>p.x===h.x&&p.y===h.y)){over=true;draw();return}s.unshift(h);if(h.x===food.x&&h.y===food.y){score+=10;do{food={x:Math.floor(Math.random()*20),y:Math.floor(Math.random()*20)}}while(s.some(p=>p.x===food.x&&p.y===food.y))}else s.pop();draw()};
+ const key=e=>{const m={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};if(m[e.code]){e.preventDefault();const [x,y]=m[e.code];if(x!==-d.x||y!==-d.y)d={x,y}}};
+ window.addEventListener('keydown',key);timer=setInterval(step,125);draw();
+ $('soloAgain').onclick=()=>{s=[{x:8,y:8},{x:7,y:8},{x:6,y:8}];d={x:1,y:0};score=0;over=false;food={x:13,y:8};draw()};$('gameBack').onclick=()=>{clearInterval(timer);window.removeEventListener('keydown',key);menu()};
+}
+function breakout(){
+ let paddle=165,ball={x:200,y:330,vx:3,vy:-3},bricks=[],score=0,over=false,won=false;
+ const reset=()=>{bricks=[];for(let r=0;r<5;r++)for(let col=0;col<8;col++)bricks.push({x:12+col*47,y:35+r*24,on:true})};reset();
+ dlg('<div class="gamePanel"><h2>🧱 Breakout</h2><div class="sub">Move with A/D or the arrow keys. Bounce the ball to clear every block.</div><canvas id="soloCanvas" width="400" height="400" style="width:min(100%,400px);margin:auto;background:#111827;border-radius:12px"></canvas><div id="soloScore" style="text-align:center;font-weight:700">Score: 0</div><button id="soloAgain">Restart</button><button class="t" id="gameBack">← All games</button></div>');
+ const cv=$('soloCanvas'),ctx=cv.getContext('2d');let raf;
+ const key=e=>{if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code))e.preventDefault();if(e.code==='ArrowLeft'||e.code==='KeyA')paddle=Math.max(0,paddle-24);if(e.code==='ArrowRight'||e.code==='KeyD')paddle=Math.min(330,paddle+24)};
+ window.addEventListener('keydown',key);
+ const draw=()=>{ctx.fillStyle='#111827';ctx.fillRect(0,0,400,400);bricks.forEach(b=>{if(b.on){ctx.fillStyle='#38bdf8';ctx.fillRect(b.x,b.y,40,16)}});ctx.fillStyle='#f8fafc';ctx.fillRect(paddle,370,70,12);ctx.beginPath();ctx.arc(ball.x,ball.y,7,0,Math.PI*2);ctx.fill();$('soloScore').textContent='Score: '+score+(over?' · Game over':won?' · You cleared it!':'')};
+ const tick=()=>{if(over||won)return;ball.x+=ball.vx;ball.y+=ball.vy;if(ball.x<7||ball.x>393)ball.vx*=-1;if(ball.y<7)ball.vy*=-1;if(ball.y>360&&ball.y<385&&ball.x>paddle&&ball.x<paddle+70){ball.vy=-Math.abs(ball.vy);ball.vx+=(ball.x-(paddle+35))*.04}bricks.forEach(b=>{if(b.on&&ball.x>b.x&&ball.x<b.x+40&&ball.y>b.y&&ball.y<b.y+16){b.on=false;ball.vy*=-1;score+=10}});if(ball.y>410)over=true;if(bricks.every(b=>!b.on))won=true;draw();raf=requestAnimationFrame(tick)};
+ draw();tick();$('soloAgain').onclick=()=>{paddle=165;ball={x:200,y:330,vx:3,vy:-3};score=0;over=false;won=false;reset();tick()};$('gameBack').onclick=()=>{cancelAnimationFrame(raf);window.removeEventListener('keydown',key);menu()};
+}
+function memory(){
+ const icons=['🚀','🐸','⚽','🎮','🌙','⭐','🍕','🦊'],deck=[...icons,...icons].sort(()=>Math.random()-.5);let opened=[],matched=new Set(),moves=0,lock=false;
+ const draw=()=>{dlg('<div class="gamePanel"><h2>🧠 Memory Match</h2><div class="sub">Find all 8 matching pairs.</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">'+deck.map((v,i)=>'<button data-memory="'+i+'" style="height:62px;font-size:27px;background:'+(matched.has(i)?'#bbf7d0':opened.includes(i)?'var(--sf2)':'#334155')+';color:var(--tx)">'+(matched.has(i)||opened.includes(i)?v:'?')+'</button>').join('')+'</div><div style="text-align:center;font-weight:700">Moves: '+moves+' · Pairs: '+matched.size/2+'</div>'+(matched.size===16?'<div style="text-align:center">You won! 🎉</div>':'')+'<button id="memoryAgain">New game</button><button class="t" id="gameBack">← All games</button></div>');
+ $('dlg').querySelectorAll('[data-memory]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.memory);if(lock||opened.includes(i)||matched.has(i))return;opened.push(i);if(opened.length===2){moves++;if(deck[opened[0]]===deck[opened[1]]){opened.forEach(n=>matched.add(n));opened=[]}else{lock=true;setTimeout(()=>{opened=[];lock=false;draw()},650)}}draw()});
+ $('memoryAgain').onclick=()=>{deck.sort(()=>Math.random()-.5);opened=[];matched.clear();moves=0;lock=false;draw()};$('gameBack').onclick=menu};
+ draw();
+}
+
 function openGames(){
  let board=Array(9).fill(''),turn='X',guessTarget=Math.floor(Math.random()*100)+1,guessCount=0;
- const menu=()=>{dlg('<h2 style="margin:0">🎮 Mini Games</h2><div class="sub">Quick games to play while chatting.</div><div class="gameChoices"><button id="playTtt">⭕ Tic-Tac-Toe <div class="sub">Choose local, bot, or online multiplayer.</div></button><button id="playRps">✊ Rock Paper Scissors <div class="sub">Play against a bot or a friend online.</div></button><button id="playGuess">🔢 Guess the Number <div class="sub">Challenge a friend online: one chooses, the other guesses.</div></button></div><button class="t" id="closeGames">Close</button>');
-  $('playTtt').onclick=ttt;$('playRps').onclick=rps;$('playGuess').onclick=guess;$('closeGames').onclick=()=>$('dlg').classList.add('hide')};
+ const menu=()=>{dlg('<h2 style="margin:0">🎮 Mini Games</h2><div class="sub">Quick games to play while chatting.</div><div class="gameChoices"><button id="playTtt">⭕ Tic-Tac-Toe <div class="sub">Bot, local, or online.</div></button><button id="playRps">✊ Rock Paper Scissors <div class="sub">Bot or online.</div></button><button id="playGuess">🔢 Guess the Number <div class="sub">Online with a friend.</div></button><button id="playFight">⚔️ Platform Fighter <div class="sub">1v1 on separate devices.</div></button><button id="playSnake">🐍 Snake <div class="sub">Single-player.</div></button><button id="playBreakout">🧱 Breakout <div class="sub">Single-player.</div></button><button id="playMemory">🧠 Memory Match <div class="sub">Single-player.</div></button></div><button class="t" id="closeGames">Close</button>');
+  $('playTtt').onclick=ttt;$('playRps').onclick=rps;$('playGuess').onclick=guess;$('playFight').onclick=platformer;$('playSnake').onclick=snake;$('playBreakout').onclick=breakout;$('playMemory').onclick=memory;$('closeGames').onclick=()=>$('dlg').classList.add('hide')};
  const back=()=>{const b=$('gameBack');if(b)b.onclick=menu};
  function ttt(){
   const mode=()=>{dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe</h2><div class="sub">Choose how you want to play.</div><div class="gameChoices"><button id="tttLocal">👥 Local two-player <div class="sub">Take turns on this device.</div></button><button id="tttBot">🤖 Play against a bot <div class="sub">You are X; the bot is O.</div></button><button id="tttOnline">🌐 Play a friend on another device <div class="sub">Invite one of your contacts.</div></button></div><button class="t" id="gameBack">← All games</button></div>');$('tttLocal').onclick=()=>startBoard('local');$('tttBot').onclick=()=>startBoard('bot');$('tttOnline').onclick=inviteFriend;$('gameBack').onclick=menu};
