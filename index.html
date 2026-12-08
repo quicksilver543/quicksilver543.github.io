@@ -517,18 +517,25 @@ function attachGuessDataConnection(g,conn,initiator){
   else if(m.type==='guess-hint'&&g.myRole==='P2'&&Number.isInteger(m.guess)&&['higher','lower','correct'].includes(m.hint)){
    g.history.push({guess:m.guess,hint:m.hint});
    g.lastHint={guess:m.guess,hint:m.hint};g.challengeUsed=false;
-   if(m.hint==='correct'){g.phase='done';g.status='Player 1 says you guessed correctly. If that seems impossible, you can challenge it.'}
+   if(m.hint==='correct'){g.phase='decision';g.status='Player 1 says your guess is correct. Stick with the answer or challenge it.'}
    else{g.phase='playing';g.status=m.hint==='higher'?'Player 1 says higher than '+m.guess+'.':'Player 1 says lower than '+m.guess+'.'}
    renderRemoteGuess();
   }
-  else if(m.type==='guess-challenge'&&g.myRole==='P1'&&g.lastHint===undefined){
-   const h=m.hint,guess=m.guess,truth=h==='higher'?g.target>guess:h==='lower'?g.target<guess:g.target===guess;
-   g.phase='done';g.status='Player 2 challenged your hint. Secret number: '+g.target+'. '+(truth?'Your hint was possible — Player 1 wins.':'Your hint was impossible — Player 2 wins.');
-   try{conn.send({type:'guess-challenge-result',room:g.room,from:S.me.id,guess,hint:h,target:g.target,truth})}catch(e){}
+  else if(m.type==='guess-stick'&&g.myRole==='P1'&&m.from===g.opponentId){
+   g.phase='done';g.status='Player 2 accepted your answer. Game over.';renderRemoteGuess();
+  }
+  else if(m.type==='guess-challenge'&&g.myRole==='P1'&&m.hint==='correct'&&Number.isInteger(m.guess)&&g.target!==null){
+   const truthful=(g.target===m.guess);
+   if(truthful){g.phase='done';g.status='Player 2 challenged your answer. It was truthful — you win!'}
+   else{g.phase='playing';g.forceTruth=true;g.pendingGuess=null;g.status='Player 2 caught your bluff. Keep playing, and all hints must now be truthful.'}
+   try{conn.send({type:'guess-challenge-result',room:g.room,from:S.me.id,truthful})}catch(e){}
    renderRemoteGuess();
   }
-  else if(m.type==='guess-challenge-result'&&g.myRole==='P2'&&Number.isInteger(m.target)){
-   g.phase='done';g.challengeUsed=true;g.status='Challenge result: the secret number was '+m.target+'. '+(m.truth?'The hint was possible — Player 1 wins.':'The hint was impossible — you win!');renderRemoteGuess();
+  else if(m.type==='guess-challenge-result'&&g.myRole==='P2'&&typeof m.truthful==='boolean'){
+   g.challengeUsed=true;g.lastHint=null;
+   if(m.truthful){g.phase='done';g.status='Player 1 was telling the truth. Player 1 wins.'}
+   else{g.phase='playing';g.status='You caught the bluff! Keep guessing — Player 1 must now give truthful hints.'}
+   renderRemoteGuess();
   }
  });
  conn.on('close',()=>{if(guessRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected. Leave and invite again.';renderRemoteGuess()});
@@ -546,6 +553,10 @@ function startRemoteGuess(){
 function respondRemoteGuess(hint){
  const g=guessRemoteGame;if(!g||!g.connected||g.myRole!=='P1'||g.pendingGuess===null)return;
  const guess=g.pendingGuess;
+ if(g.forceTruth){
+  const required=g.target>guess?'higher':g.target<guess?'lower':'correct';
+  if(hint!==required){g.status='You must give a truthful hint after being challenged.';renderRemoteGuess();return}
+ }
  try{g.channel.send({type:'guess-hint',room:g.room,from:S.me.id,guess,hint})}catch(e){g.status='Could not send your hint: '+(e.message||'connection error');renderRemoteGuess();return}
  g.history.push({guess,hint});g.pendingGuess=null;
  if(hint==='correct'){g.phase='done';g.status='Player 2 guessed correctly! 🎉'}else g.status='Waiting for Player 2 to guess again.';
@@ -564,9 +575,12 @@ function renderRemoteGuess(){
  let controls='';
  if(g.myRole==='P1'&&g.phase==='setup'&&g.connected)controls='<div class="sub">Choose a secret number. Player 2 will not see it.</div><input id="guessSecret" type="number" min="1" max="100" placeholder="Secret number (1–100)"><button id="startGuess">Start game</button><div id="guessStatus" class="sub"></div>';
  else if(g.myRole==='P2'&&g.phase==='playing')controls='<div class="sub">Guess the secret number (1–100).</div><input id="guessAttempt" type="number" min="1" max="100" placeholder="Your guess"><button id="sendGuess">Guess</button><div id="guessStatus" class="sub"></div>';
- else if(g.myRole==='P1'&&g.pendingGuess!==null)controls='<div class="sub">Choose any response — you can bluff!</div><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="guessHigher">Higher</button><button id="guessLower">Lower</button><button id="guessCorrect">Correct</button></div>';
+ else if(g.myRole==='P1'&&g.pendingGuess!==null){
+  const required=g.target>g.pendingGuess?'higher':g.target<g.pendingGuess?'lower':'correct';
+  controls='<div class="sub">'+(g.forceTruth?'You were caught bluffing. Your hints must now be truthful.':'Choose any response — you can bluff!')+'</div><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">'+(g.forceTruth?(required==='higher'?'<button id="guessHigher">Higher</button>':required==='lower'?'<button id="guessLower">Lower</button>':'<button id="guessCorrect">Correct</button>'):'<button id="guessHigher">Higher</button><button id="guessLower">Lower</button><button id="guessCorrect">Correct</button>')+'</div>';
+ }
  else if(g.phase==='done')controls='<div class="sub">Round finished.</div>';
- if(g.myRole==='P2'&&g.lastHint&&!g.challengeUsed)controls+='<button id="challengeGuess" class="gameAction">🚩 Not possible! Challenge that hint</button><div class="sub">Challenge if you think Player 1 gave an impossible answer. The secret number will be revealed.</div>';
+ if(g.myRole==='P2'&&g.phase==='decision'&&g.lastHint&&!g.challengeUsed)controls+='<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="stickGuess" class="gameAction">Stick with answer</button><button id="challengeGuess" class="gameAction">Challenge</button></div><div class="sub">Challenge if you think Player 1 bluffed. If you are right, you keep guessing with truthful hints.</div>';
  dlg('<div class="gamePanel"><h2 style="margin:0">🔢 Guess the Number · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · You are Player '+(g.myRole==='P1'?'1':'2')+'</div><div style="text-align:center;font-weight:600;margin:12px 0">'+esc(g.status)+'</div>'+controls+'<div style="margin-top:12px">'+history+'</div><button class="t" id="leaveGuess">Leave game</button></div>');
  if($('startGuess'))$('startGuess').onclick=startRemoteGuess;
  if($('sendGuess'))$('sendGuess').onclick=submitRemoteGuess;
@@ -574,10 +588,15 @@ function renderRemoteGuess(){
  if($('guessHigher'))$('guessHigher').onclick=()=>respondRemoteGuess('higher');
  if($('guessLower'))$('guessLower').onclick=()=>respondRemoteGuess('lower');
  if($('guessCorrect'))$('guessCorrect').onclick=()=>respondRemoteGuess('correct');
+ if($('stickGuess'))$('stickGuess').onclick=()=>{
+  const h=g.lastHint;if(!h||g.phase!=='decision'||!g.channel)return;
+  try{g.channel.send({type:'guess-stick',room:g.room,from:S.me.id,guess:h.guess})}catch(e){g.status='Could not accept answer: '+(e.message||'connection error');renderRemoteGuess();return}
+  g.phase='done';g.challengeUsed=true;g.status='You accepted Player 1’s answer. Game over!';renderRemoteGuess();
+ };
  if($('challengeGuess'))$('challengeGuess').onclick=()=>{
-  const h=g.lastHint;if(!h||g.challengeUsed||!g.channel)return;
-  g.challengeUsed=true;g.status='Challenge sent — waiting for Player 1 to reveal the number.';
-  try{g.channel.send({type:'guess-challenge',room:g.room,from:S.me.id,guess:h.guess,hint:h.hint})}catch(e){g.challengeUsed=false;g.status='Could not send challenge: '+(e.message||'connection error')}
+  const h=g.lastHint;if(!h||g.phase!=='decision'||g.challengeUsed||!g.channel)return;
+  g.challengeUsed=true;g.status='Challenge sent — checking whether Player 1 bluffed.';
+  try{g.channel.send({type:'guess-challenge',room:g.room,from:S.me.id,guess:h.guess,hint:'correct'})}catch(e){g.challengeUsed=false;g.status='Could not send challenge: '+(e.message||'connection error')}
   renderRemoteGuess();
  };
  $('leaveGuess').onclick=()=>{if(g.channel){try{g.channel.close()}catch(e){}}if(guessRemoteRoom===g.channel)guessRemoteRoom=null;guessRemoteGame=null;$('dlg').classList.add('hide')};
