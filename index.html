@@ -362,20 +362,33 @@ setInterval(()=>{if(cur&&$('st'))drawMsgs()},4000);
 const dlg=h=>{$('dlg').innerHTML=`<div class="card">${h}</div>`;$('dlg').classList.remove('hide');$('dlg').onclick=e=>{if(e.target.id==='dlg')$('dlg').classList.add('hide')}};
 
 let tttInviteChannel=null,tttInviteReady=null,tttRemoteRoom=null,tttRemoteGame=null;
-async function setupTttInvites(){
- if(!S?.me?.id||tttInviteChannel)return;
- tttInviteChannel=authClient.channel('ttt-invites-'+S.me.id);
- tttInviteChannel.on('broadcast',{event:'invite'},({payload})=>{
+function setupTttInvites(){
+ if(!S?.me?.id)return Promise.reject(new Error('Sign in before inviting someone to a game.'));
+ if(tttInviteChannel&&tttInviteReady)return tttInviteReady;
+ const ch=authClient.channel('ttt-invites-'+S.me.id,{config:{private:false,broadcast:{ack:true}}});
+ tttInviteChannel=ch;
+ ch.on('broadcast',{event:'invite'},({payload})=>{
   if(!payload||payload.to!==S.me.id||payload.from===S.me.id)return;
   dlg('<h2 style="margin:0">⭕ Tic-Tac-Toe invitation</h2><div>'+esc(payload.name||'A friend')+' (@'+esc(payload.username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
   $('declineTtt').onclick=()=>$('dlg').classList.add('hide');
   $('acceptTtt').onclick=async()=>{ $('acceptTtt').disabled=true;try{await joinRemoteTtt(payload.room,payload.from,payload.name||payload.username,'O')}catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}};
  });
- tttInviteReady=new Promise((resolve,reject)=>{tttInviteChannel.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not connect to game invitations.'))})});
+ tttInviteReady=new Promise((resolve,reject)=>{
+  let connected=false;
+  ch.subscribe((status,err)=>{
+   if(status==='SUBSCRIBED'){connected=true;resolve(ch)}
+   else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+    console.error('Tic-Tac-Toe invitation channel:',status,err||'');
+    if(tttInviteChannel===ch){tttInviteChannel=null;tttInviteReady=null}
+    if(!connected)reject(new Error(err?.message||'Could not connect to game invitations. Check that Realtime is enabled.'));
+   }
+  });
+ });
+ return tttInviteReady;
 }
 async function joinRemoteTtt(room,opponentId,opponentName,myMark){
  if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);
- const ch=authClient.channel('ttt-room-'+room);
+ const ch=authClient.channel('ttt-room-'+room,{config:{private:false,broadcast:{ack:true}}});
  tttRemoteRoom=ch;tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Playing',channel:ch,connected:myMark==='O'};
  ch.on('broadcast',{event:'move'},({payload})=>{
   const g=tttRemoteGame;if(!g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
