@@ -753,26 +753,47 @@ function runFight(g){
 function platformer(){
  const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
  if(!contacts.length){dlg('<h2>Platform Fighter</h2><div class="sub">Add a contact first, then invite them to play on a different device.</div><button class="t" id="gameBack">Back</button>');$('gameBack').onclick=menu;return}
- dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Online Platform Fighter</h2><div class="sub">Choose a friend to invite. They must be online in the app.</div><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');$('gameBack').onclick=menu;
- $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>{b.onclick=async()=>{
-  const contactId=b.dataset.fightInvite;
-  const c=contacts.find(v=>String(v.id)===String(contactId));
-  if(!c){toast('Could not find that contact. Close the game and reopen it.');return}
-  b.disabled=true;b.textContent='Sending invitation…';
-  try{
-   if(!S?.me?.id)throw new Error('Your account session is not ready. Sign out and back in.');
-   const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
-   const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
-   const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
-   if(error)throw error;
-   joinRemoteFight(room,c.id,c.user,c.name,'P1');
-   if(platformerRemoteGame){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderFight(platformerRemoteGame)}
-  }catch(e){
-   console.error('Platform Fighter invitation failed:',e);
-   dlg('<div class="gamePanel"><h2>Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button id="inviteBack">Back</button></div>');
-   $('inviteBack').onclick=platformer;
-  }
- }}) ;
+ dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Online Platform Fighter</h2><div class="sub">Choose a friend to invite. They must be online in the app.</div><div class="gameChoices">'+contacts.map(c=>'<button type="button" data-fight-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <span class="sub">@'+esc(c.user)+'</span></button>').join('')+'</div><button class="t" id="gameBack">← All games</button></div>');
+ $('gameBack').onclick=menu;
+ $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>{
+  b.addEventListener('click',async()=>{
+   if(b.disabled)return;
+   const contactId=b.getAttribute('data-fight-invite');
+   const c=contacts.find(v=>String(v.id)===String(contactId));
+   if(!c){toast('Could not find that contact. Reopen the game and try again.');return}
+   b.disabled=true;b.textContent='Preparing invitation…';
+   let statusCh=null,inviteId=null,room=null;
+   try{
+    if(!S?.me?.id)throw new Error('Your account session is not ready. Sign out and back in.');
+    if(!peer||!peer.open)throw new Error('The game connection is still loading. Refresh the page and try again.');
+    room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
+    inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
+    statusCh=authClient.channel('fight-invite-status-'+inviteId);
+    statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>{
+     if(!row||row.id!==inviteId)return;
+     if(row.status==='accepted'&&platformerRemoteGame?.room===room){platformerRemoteGame.status='Accepted — connecting to '+c.name+'…';renderFight(platformerRemoteGame)}
+     if(row.status==='declined'&&platformerRemoteGame?.room===room){toast(c.name+' declined the invitation.');if(platformerRemoteGame.channel)try{platformerRemoteGame.channel.close()}catch(e){}cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null;$('dlg').classList.add('hide')}
+    });
+    await new Promise((resolve,reject)=>{
+     let settled=false;
+     statusCh.subscribe(status=>{
+      if(status==='SUBSCRIBED'&&!settled){settled=true;resolve()}
+      else if((status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED')&&!settled){settled=true;reject(new Error('Could not connect to invitation updates. Please refresh and try again.'))}
+     });
+    });
+    b.textContent='Sending invitation…';
+    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
+    if(error)throw error;
+    joinRemoteFight(room,c.id,c.user,c.name,'P1');
+    if(platformerRemoteGame){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderFight(platformerRemoteGame)}
+   }catch(e){
+    console.error('Platform Fighter invitation failed:',e);
+    if(statusCh)try{await authClient.removeChannel(statusCh)}catch(removeError){console.warn(removeError)}
+    dlg('<div class="gamePanel"><h2>Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button id="inviteBack">Back</button></div>');
+    $('inviteBack').onclick=platformer;
+   }
+  });
+ });
 }
 
 function snake(){
