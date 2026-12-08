@@ -362,13 +362,15 @@ setInterval(()=>{if(cur&&$('st'))drawMsgs()},4000);
 const dlg=h=>{$('dlg').innerHTML=`<div class="card">${h}</div>`;$('dlg').classList.remove('hide');$('dlg').onclick=e=>{if(e.target.id==='dlg')$('dlg').classList.add('hide')}};
 
 let tttInviteChannel=null,tttInviteReady=null,tttRemoteRoom=null,tttRemoteGame=null;
+const tttSeenInvites=new Set();
 function setupTttInvites(){
  if(!S?.me?.id)return Promise.reject(new Error('Sign in before inviting someone to a game.'));
  if(tttInviteChannel&&tttInviteReady)return tttInviteReady;
  const ch=authClient.channel('ttt-invites-'+S.me.id,{config:{private:false,broadcast:{ack:true}}});
  tttInviteChannel=ch;
  ch.on('broadcast',{event:'invite'},({payload})=>{
-  if(!payload||payload.to!==S.me.id||payload.from===S.me.id)return;
+  if(!payload||payload.to!==S.me.id||payload.from===S.me.id||!payload.room||tttSeenInvites.has(payload.room))return;
+  tttSeenInvites.add(payload.room);
   dlg('<h2 style="margin:0">⭕ Tic-Tac-Toe invitation</h2><div>'+esc(payload.name||'A friend')+' (@'+esc(payload.username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
   $('declineTtt').onclick=()=>$('dlg').classList.add('hide');
   $('acceptTtt').onclick=async()=>{ $('acceptTtt').disabled=true;try{await joinRemoteTtt(payload.room,payload.from,payload.name||payload.username,'O')}catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}};
@@ -445,18 +447,32 @@ function openGames(){
    $('gameBack').onclick=mode;
    $('dlg').querySelectorAll('[data-invite]').forEach(b=>b.onclick=async()=>{
     const c=contacts.find(x=>x.id===b.dataset.invite);if(!c)return;
-    b.disabled=true;$('inviteStatus').textContent='Connecting…';
+    b.disabled=true;
     try{
      const room=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
-     await tttInviteReady;
+     await setupTttInvites();
      await joinRemoteTtt(room,c.id,c.name,'X');
-     const invite=await tttInviteChannel.send({type:'broadcast',event:'invite',payload:{room,from:S.me.id,to:c.id,name:S.me.name,username:S.me.user}});
-     if(invite!=='ok')throw new Error('Could not send the invitation. Make sure your friend is online.');
-     $('inviteStatus').textContent='Invitation sent to '+c.name+'. Waiting for them to accept…';
-     dlg('<div class="gamePanel"><h2 style="margin:0">Invitation sent</h2><div class="sub">Waiting for '+esc(c.name)+' to accept…</div><button class="t" id="cancelInvite">Cancel</button></div>');
-     $('cancelInvite').onclick=()=>{if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
-     renderRemoteTtt();
-    }catch(e){$('inviteStatus').textContent=e.message||'Could not send invite.';b.disabled=false}
+     const payload={room,from:S.me.id,to:c.id,name:S.me.name,username:S.me.user};
+     let sent=false;
+     for(let attempt=0;attempt<5&&!sent;attempt++){
+      if(!tttInviteChannel||!tttRemoteGame)throw new Error('The invitation connection closed. Please try again.');
+      const result=await tttInviteChannel.send({type:'broadcast',event:'invite',payload});
+      if(result!=='ok')throw new Error('Could not send the invitation. Check your connection and try again.');
+      sent=true;
+      if(attempt<4)await new Promise(resolve=>setTimeout(resolve,1200));
+      if(tttRemoteGame?.connected)break;
+      if(attempt<4)sent=false;
+     }
+     if(!tttRemoteGame?.connected){
+      dlg('<div class="gamePanel"><h2 style="margin:0">Invitation sent</h2><div class="sub">Waiting for '+esc(c.name)+' to accept. Make sure their app is open and they are signed in.</div><button class="t" id="cancelInvite">Cancel</button></div>');
+      $('cancelInvite').onclick=()=>{if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
+     }else renderRemoteTtt();
+    }catch(e){
+     console.error('Tic-Tac-Toe invite failed:',e);
+     dlg('<div class="gamePanel"><h2 style="margin:0">Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button class="t" id="inviteBack">Back</button></div>');
+     $('inviteBack').onclick=mode;
+     b.disabled=false;
+    }
    });
   }
   mode();
