@@ -794,7 +794,7 @@ function drawFight(g){
  c.font='bold 17px system-ui';c.fillStyle='white';c.fillText('P1  '+g.players[0].hp+' HP',24,22);c.textAlign='right';c.fillText('P2  '+g.players[1].hp+' HP',FIGHT_W-24,22);c.textAlign='left';const mine=g.myRole==='P1'?g.players[0]:g.players[1];c.font='bold 14px system-ui';c.fillStyle='#e0f2fe';c.fillText(mine.weapon==='gun'?'BLASTER  '+mine.ammo+'/32'+(mine.reloadTimer?'  RELOADING':''):mine.weapon==='sword'?'SWORD EQUIPPED':'NO WEAPON',24,91);
  g.players.forEach((p,i)=>drawStickFigure(c,p,i===0?'#60a5fa':'#fb7185',cam));
  (g.shots||[]).forEach(s=>{c.fillStyle='#a5f3fc';c.shadowColor='#38bdf8';c.shadowBlur=16;c.beginPath();c.ellipse(s.x-cam,s.y,12,5,Math.atan2(s.vy||0,s.vx),0,Math.PI*2);c.fill();c.shadowBlur=0});
- if(g.status&&(g.status.includes('wins')||g.status.includes('Final victor'))){c.fillStyle='rgba(2,6,23,.84)';c.fillRect(240,205,480,110);c.fillStyle='white';c.textAlign='center';c.font='bold 34px system-ui';c.fillText(g.status,480,270);c.textAlign='left'}
+ if(g.status&&(g.finished||g.status.includes('wins'))){c.fillStyle='rgba(2,6,23,.84)';c.fillRect(240,205,480,110);c.fillStyle='white';c.textAlign='center';c.font='bold 34px system-ui';c.fillText(g.status,480,270);c.textAlign='left'}
  const st=$('fightStatus');if(st)st.textContent=g.status;
 }
 function runFight(g){
@@ -805,7 +805,7 @@ function runFight(g){
   if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-input',room:g.room,from:S.me.id,keys:g.keys});g.lastSend=now}
   if(g.myRole==='P1'){
    if(g.finished){g.running=false;drawFight(g);return}
-   if(g.roundEndingAt){if(now>=g.roundEndingAt){g.roundEndingAt=0;g.round++;if(g.round>10){g.finished=true;const winner=g.roundWins[0]===g.roundWins[1]?'Draw':g.roundWins[0]>g.roundWins[1]?'Player 1':'Player 2';g.status='Final victor: '+winner+'!';}else{g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];g.shots=[];g.status='Round '+g.round+' — Fight!';}}else{if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:g.players,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}drawFight(g);g.raf=requestAnimationFrame(tick);return}}
+   if(g.roundEndingAt){if(now>=g.roundEndingAt){g.roundEndingAt=0;g.round++;if(g.round>10){g.finished=true;const winner=g.roundWins[0]===g.roundWins[1]?'Draw':g.roundWins[0]>g.roundWins[1]?'Player 1':'Player 2';g.status=winner==='Draw'?'It\'s a draw!':winner+' won!';}else{g.players=[spawnFightFighter(g.mapId,0,g.players[0].color),spawnFightFighter(g.mapId,1,g.players[1].color)];g.shots=[];g.status='Round '+g.round+' — Fight!';}}else{if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:g.players,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}drawFight(g);g.raf=requestAnimationFrame(tick);return}}
    const ps=g.players,inputs=[g.keys,g.remoteKeys];
    ps.forEach((p,i)=>{
     const k=inputs[i]||{},oldY=p.y;
