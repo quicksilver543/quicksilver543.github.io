@@ -738,7 +738,7 @@ function attachFightConnection(g,conn,initiator){
   }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.mapId=FIGHT_MAPS[m.mapId]?m.mapId:'canyon';if(m.appearance?.color)g.players[0].color=m.appearance.color;g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
   else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
   else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
-   g.players=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';g.round=m.round||1;g.roundWins=Array.isArray(m.roundWins)?m.roundWins:[0,0];g.finished=!!m.finished;drawFight(g)
+   g.players=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';g.round=m.round||1;g.roundWins=Array.isArray(m.roundWins)?m.roundWins:[0,0];g.finished=!!m.finished
   }
  });
  conn.on('close',()=>{if(platformerRemoteGame!==g)return;g.connected=false;g.status='Opponent disconnected.';cancelAnimationFrame(g.raf);renderFight(g)});
@@ -832,6 +832,9 @@ function runFight(g){
    g.shots=g.shots.filter(s=>{s.x+=s.vx;s.y+=(s.vy||0);if(s.x<0||s.x>FIGHT_WORLD||s.y<0||s.y>FIGHT_H+300)return false;const p=ps[1-s.owner];if(s.x>p.x&&s.x<p.x+36&&s.y>p.y&&s.y<p.y+70){p.hp=Math.max(0,p.hp-5);p.flash=8;p.vx=Math.sign(s.vx)*4;p.vy=-2;return false}return true});
    if(!g.roundEndingAt&&(ps[0].hp<=0||ps[1].hp<=0)){const roundWinner=ps[0].hp<=0?1:0;g.roundWins[roundWinner]++;g.status='Player '+(roundWinner+1)+' wins round '+g.round+'!';g.roundEndingAt=now+2200;}
    if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,from:S.me.id,players:ps,shots:g.shots,status:g.status,round:g.round,roundWins:g.roundWins,finished:g.finished});g.lastSend=now}
+   drawFight(g);
+  }else{
+   // Player 2 renders on its own animation frame instead of waiting for network packets.
    drawFight(g);
   }
   if(g.finished){g.running=false;return}
