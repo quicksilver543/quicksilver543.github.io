@@ -777,31 +777,35 @@ function platformer(){
  $('dlg').querySelectorAll('[data-fight-invite]').forEach(b=>b.onclick=async()=>{
   const c=contacts.find(x=>String(x.id)===String(b.dataset.fightInvite));if(!c)return;
   b.disabled=true;
+  const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
+  const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
+  // Open the game immediately; never wait on Supabase before changing screens.
+  joinRemoteFight(room,c.id,c.user,c.name,'P1');
+  if(platformerRemoteGame&&platformerRemoteGame.room===room){platformerRemoteGame.status='Sending invitation to '+c.name+'…';renderFight(platformerRemoteGame)}
+  // The app starts this listener at login. Re-ensure it in the background only.
+  setupTttInvites().catch(e=>console.warn('Game invite listener:',e));
+  const statusCh=authClient.channel('fight-invite-status-'+inviteId);
+  const handleInviteStatus=row=>{
+   if(!row||!platformerRemoteGame||platformerRemoteGame.room!==room)return;
+   if(row.status==='accepted'){platformerRemoteGame.status='Accepted — connecting to '+c.name+'…';renderFight(platformerRemoteGame)}
+   if(row.status==='declined'){toast(c.name+' declined the invitation.');if(platformerRemoteGame.channel)try{platformerRemoteGame.channel.close()}catch(e){}cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null;$('dlg').classList.add('hide')}
+  };
+  statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>handleInviteStatus(row));
+  statusCh.subscribe(async status=>{
+   if(status==='SUBSCRIBED'){
+    const {data,error}=await authClient.from('ttt_invites').select('status').eq('id',inviteId).maybeSingle();
+    if(!error&&data)handleInviteStatus(data);
+   }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Platform Fighter response listener unavailable:',status);
+  });
   try{
-   const room='fight-'+(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
-   const inviteId=crypto.randomUUID?crypto.randomUUID():uid()+uid();
-   // Match the working Tic-Tac-Toe flow: initialize the invite listener,
-   // open the game panel, and subscribe for the response before inserting.
-   await setupTttInvites();
-   joinRemoteFight(room,c.id,c.user,c.name,'P1');
-   const statusCh=authClient.channel('fight-invite-status-'+inviteId);
-   const handleInviteStatus=row=>{
-    if(!row||!platformerRemoteGame||platformerRemoteGame.room!==room)return;
-    if(row.status==='accepted'){platformerRemoteGame.status='Accepted — connecting to '+c.name+'…';renderFight(platformerRemoteGame)}
-    if(row.status==='declined'){toast(c.name+' declined the invitation.');if(platformerRemoteGame.channel)try{platformerRemoteGame.channel.close()}catch(e){}cancelAnimationFrame(platformerRemoteGame.raf);platformerRemoteGame=null;$('dlg').classList.add('hide')}
-   };
-   statusCh.on('postgres_changes',{event:'UPDATE',schema:'public',table:'ttt_invites',filter:'id=eq.'+inviteId},({new:row})=>handleInviteStatus(row));
-   await new Promise((resolve,reject)=>statusCh.subscribe(status=>{
-    if(status==='SUBSCRIBED')resolve();
-    else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not listen for the invitation response.'));
-   }));
    const {error}=await authClient.from('ttt_invites').insert({id:inviteId,room,sender_id:S.me.id,recipient_id:c.id,sender_name:S.me.name,sender_username:S.me.user});
    if(error)throw error;
    if(platformerRemoteGame&&platformerRemoteGame.room===room){platformerRemoteGame.status='Invitation sent — waiting for '+c.name+' to accept…';renderFight(platformerRemoteGame)}
   }catch(e){
    console.error('Platform Fighter invite failed:',e);
-   dlg('<div class="gamePanel"><h2 style="margin:0">Could not send invitation</h2><div class="sub">'+esc(e.message||'Please try again.')+'</div><button class="t" id="inviteBack">Back</button></div>');
-   $('inviteBack').onclick=platformer;b.disabled=false;
+   if(platformerRemoteGame&&platformerRemoteGame.room===room){platformerRemoteGame.status='Invitation failed: '+(e.message||'Please try again.');renderFight(platformerRemoteGame)}
+   toast('Invitation failed: '+(e.message||'Please try again.'));
+   b.disabled=false;
   }
  });
 }
