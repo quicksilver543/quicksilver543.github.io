@@ -54,6 +54,19 @@ input{font:inherit;background:var(--sf);color:var(--tx);border:1px solid var(--o
 .remoteTile span{position:absolute;left:10px;bottom:10px;background:#0009;color:#fff;padding:4px 10px;border-radius:12px;font-size:13px}
 .sw{display:inline-block;width:28px;height:28px;border-radius:50%;cursor:pointer;margin:2px}.on{color:#34a853}
 .gameBoard{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;max-width:260px;margin:14px auto}.gameCell{height:76px;border-radius:14px;font-size:30px;padding:0;background:var(--sf2);color:var(--tx)}.gameCell:disabled{opacity:1}.gameAction{background:var(--sf2);color:var(--tx);padding:10px 14px}.gamePanel{display:flex;flex-direction:column;gap:12px}.gameChoices{display:grid;grid-template-columns:1fr;gap:9px}.gameChoices button{text-align:left;background:var(--sf2);color:var(--tx);padding:14px 16px;border-radius:16px}.gameChoices button:hover,.gameAction:hover{filter:brightness(.96)}\n@media(max-width:700px){.app{grid-template-columns:1fr}.app.chat .side{display:none}.app:not(.chat) .main{display:none}.m{max-width:85%}}
+
+.dlg.fightFullscreen{padding:0;background:#020617;align-items:stretch;justify-content:stretch;overflow:hidden}
+.dlg.fightFullscreen>.card{width:100%;height:100%;max-width:none;max-height:none;border-radius:0;padding:0;gap:0;background:#071426;color:#f8fafc}
+.fightShell{height:100%;width:100%;display:flex;flex-direction:column;min-height:0;gap:0}
+.fightHeader{display:flex;align-items:center;gap:18px;padding:12px 20px;background:#071426;color:#f8fafc;flex:none}
+.fightHeader h2{font-size:18px;letter-spacing:2px;margin:0}
+.fightSub,.fightFooter{font-size:13px;color:#cbd5e1}
+#fightStatus{margin-left:auto;font-weight:700;color:#fde68a;text-align:right}
+.fightLeave{background:#be123c;color:white;border-radius:12px;padding:9px 16px}
+#fightCanvas{display:block;width:100%;height:100%;flex:1;min-height:0;object-fit:fill;background:#102a43;touch-action:none}
+.fightFooter{padding:10px 18px;background:#071426;display:flex;justify-content:space-between;gap:10px;flex:none}
+body.playingFight{overflow:hidden}
+@media(max-width:650px){.fightHeader{padding:8px 10px;gap:8px}.fightHeader h2{font-size:13px}.fightSub{font-size:11px}.fightFooter{font-size:11px;flex-direction:column;padding:6px 10px}.fightLeave{padding:7px 10px}}
 </style></head><body>
 <div id="login" class="center"><div class="card" style="text-align:center"><div class="av" style="width:72px;height:72px;font-size:32px;margin:auto">💬</div><h1 style="margin:0">Messages</h1>
 <div class="sub" style="white-space:normal">Sign in or create an account with a unique username and password.</div>
@@ -686,17 +699,23 @@ function renderRemoteGuess(){
 }
 
 let platformerRemoteGame=null;
+const FIGHT_W=960,FIGHT_H=540,FIGHT_WORLD=3600;
+const FIGHT_PLATFORMS=[
+ {x:0,y:485,w:520},{x:610,y:425,w:260},{x:980,y:360,w:300},
+ {x:1390,y:455,w:360},{x:1850,y:390,w:260},{x:2200,y:325,w:320},
+ {x:2650,y:440,w:300},{x:3040,y:370,w:420},{x:450,y:300,w:150},
+ {x:1130,y:250,w:180},{x:1660,y:285,w:170},{x:2450,y:220,w:180}
+];
+function newFighter(x,face){return{x,y:385,vx:0,vy:0,hp:100,face,flash:0,swordCd:0,shotCd:0,attack:0,attackHit:false,onGround:false}}
+let platformerRemoteGame=null;
 function joinRemoteFight(room,opponentId,opponentUsername,opponentName,myRole){
  const old=platformerRemoteGame?.channel;if(old)try{old.close()}catch(e){}
- const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[{x:100,y:300,vx:0,vy:0,hp:100,face:1,cd:0,flash:0},{x:620,y:300,vx:0,vy:0,hp:100,face:-1,cd:0,flash:0}],shots:[],status:'Connecting to opponent…',lastSend:0,raf:0};
+ const g={room,opponentId,opponentUsername,opponentName,myRole,channel:null,connected:false,keys:{},remoteKeys:{},players:[newFighter(120,1),newFighter(620,-1)],shots:[],status:'Connecting to opponent…',lastSend:0,raf:0,camera:0};
  platformerRemoteGame=g;renderFight(g);
  if(!peer||!peer.open){g.status='Connection service is not ready. Refresh and try again.';renderFight(g);return}
  if(myRole==='P2'){
-  try{
-   const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});
-   if(!conn)throw new Error('Could not create the game connection.');
-   attachFightConnection(g,conn,true);
-  }catch(e){g.connected=false;g.status='Could not connect: '+(e.message||'connection error');renderFight(g)}
+  try{const conn=peer.connect(PID(opponentUsername),{reliable:true,serialization:'json'});if(!conn)throw new Error('Could not create the game connection.');attachFightConnection(g,conn,true)}
+  catch(e){g.status='Could not connect: '+(e.message||'connection error');renderFight(g)}
  }else{g.status='Waiting for '+opponentName+' to accept…';renderFight(g)}
 }
 function attachFightConnection(g,conn,initiator){
@@ -704,22 +723,18 @@ function attachFightConnection(g,conn,initiator){
  g.channel=conn;
  conn.on('open',()=>{
   if(platformerRemoteGame!==g)return;
-  if(initiator){
-   g.status='Joining game…';
-   try{conn.send({type:'fight-join',room:g.room,from:S.me.id})}
-   catch(e){g.status='Could not send join request: '+(e.message||'connection error')}
-  }else{g.status='Connection opened — confirming player…'}
+  if(initiator){g.status='Joining game…';try{conn.send({type:'fight-join',room:g.room,from:S.me.id})}catch(e){g.status='Could not send join request: '+(e.message||'connection error')}}
+  else g.status='Connection opened — confirming player…';
   renderFight(g);
  });
- conn.on('data',m=>{if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
+ conn.on('data',m=>{
+  if(platformerRemoteGame!==g||!m||m.room!==g.room||m.from!==g.opponentId)return;
   if(m.type==='fight-join'&&g.myRole==='P1'){
    g.connected=true;g.status='Fight!';
-   try{conn.send({type:'fight-ready',room:g.room,from:S.me.id})}
-   catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
+   try{conn.send({type:'fight-ready',room:g.room,from:S.me.id})}catch(e){g.connected=false;g.status='Could not confirm connection: '+(e.message||'connection error')}
    renderFight(g);if(g.connected)runFight(g);
-  }else if(m.type==='fight-ready'&&g.myRole==='P2'){
-   g.connected=true;g.status='Fight!';renderFight(g);runFight(g);
-  }else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
+  }else if(m.type==='fight-ready'&&g.myRole==='P2'){g.connected=true;g.status='Fight!';renderFight(g);runFight(g)}
+  else if(m.type==='fight-input'&&g.myRole==='P1')g.remoteKeys=m.keys||{};
   else if(m.type==='fight-state'&&g.myRole==='P2'&&Array.isArray(m.players)&&m.players.length===2){
    g.players=m.players;g.shots=Array.isArray(m.shots)?m.shots:[];g.status=m.status||'Fight!';drawFight(g)
   }
@@ -732,37 +747,76 @@ function fightInput(e,down,g){
  if(map[e.code]){g.keys[map[e.code]]=down;e.preventDefault()}
 }
 function renderFight(g){
- dlg('<div class="gamePanel"><h2 style="margin:0">⚔️ Platform Fighter · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · '+(g.myRole==='P1'?'Player 1':'Player 2')+'</div><div id="fightStatus" style="text-align:center;font-weight:600">'+esc(g.status)+'</div><canvas id="fightCanvas" width="760" height="400" style="width:100%;max-width:760px;background:#dbeafe;border-radius:14px;border:2px solid var(--ol);touch-action:none"></canvas><div class="sub">'+(g.myRole==='P1'?'WASD to move/jump':'Arrow keys to move/jump')+' · '+(g.myRole==='P1'?'F sword · G energy bolt':'/ sword · . energy bolt')+'</div><div class="sub">Land hits to lower your opponent’s health. First to 0 loses.</div><button class="t" id="leaveFight">Leave game</button></div>');
- $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;$('dlg').classList.add('hide')};
+ document.body.classList.add('playingFight');
+ dlg('<div class="fightShell"><header class="fightHeader"><div><h2>⚔️ PLATFORM FIGHTER</h2><div class="fightSub">Player '+(g.myRole==='P1'?'1':'2')+' vs '+esc(g.opponentName)+'</div></div><div id="fightStatus">'+esc(g.status)+'</div><button id="leaveFight" class="fightLeave">Leave</button></header><canvas id="fightCanvas" width="960" height="540"></canvas><footer class="fightFooter">'+(g.myRole==='P1'?'WASD move/jump · F sword · G energy blast':'← → move · ↑ jump · / sword · . energy blast')+' <span>Run, jump between platforms, and knock your rival out!</span></footer></div>');
+ $('leaveFight').onclick=()=>{cancelAnimationFrame(g.raf);window.removeEventListener('keydown',g.keyDown);window.removeEventListener('keyup',g.keyUp);if(g.channel)try{g.channel.close()}catch(e){}platformerRemoteGame=null;document.body.classList.remove('playingFight');$('dlg').classList.add('hide')};
  if(g.keyDown)window.removeEventListener('keydown',g.keyDown);if(g.keyUp)window.removeEventListener('keyup',g.keyUp);
  g.keyDown=e=>fightInput(e,true,g);g.keyUp=e=>fightInput(e,false,g);
  window.addEventListener('keydown',g.keyDown);window.addEventListener('keyup',g.keyUp);
  drawFight(g);
 }
+function drawStickFigure(ctx,p,color,camera){
+ const sx=p.x-camera,sy=p.y,center=sx+18,phase=(p.vx||0)*.11;
+ const moving=Math.abs(p.vx||0)>.2,step=moving?Math.sin(performance.now()/75+phase)*10:0;
+ const armSwing=moving?Math.sin(performance.now()/75+phase)*8:0;
+ const attacking=p.attack>0,dir=p.face||1;
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=p.flash>0?'#fff':color;ctx.lineWidth=7;
+ ctx.beginPath();ctx.arc(center,sy+11,10,0,Math.PI*2);ctx.stroke();
+ ctx.lineWidth=8;
+ ctx.beginPath();ctx.moveTo(center,sy+22);ctx.lineTo(center,sy+49);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+29);ctx.lineTo(center-13,sy+40+armSwing*.35);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+29);ctx.lineTo(center+dir*(attacking?29:14),sy+38-(attacking?7:armSwing*.35));ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+49);ctx.lineTo(center-10+step,sy+68);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+49);ctx.lineTo(center+10-step,sy+68);ctx.stroke();
+ if(attacking){
+  ctx.strokeStyle='#f8fafc';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(center+dir*25,sy+34);ctx.lineTo(center+dir*63,sy+9);ctx.stroke();
+  ctx.strokeStyle='#fbbf24';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(center+dir*25,sy+34);ctx.lineTo(center+dir*63,sy+9);ctx.stroke();
+  ctx.strokeStyle='rgba(250,204,21,.45)';ctx.lineWidth=14;ctx.beginPath();ctx.arc(center+dir*30,sy+32,30,-.9*dir,.9*dir);ctx.stroke();
+ }
+ ctx.restore();
+}
 function drawFight(g){
- const cv=$('fightCanvas');if(!cv)return;const x=cv.getContext('2d');x.clearRect(0,0,760,400);
- x.fillStyle='#bfdbfe';x.fillRect(0,0,760,400);x.fillStyle='#64748b';x.fillRect(0,360,760,40);
- x.fillStyle='#2563eb';x.fillRect(25,18,Math.max(0,300*g.players[0].hp/100),16);x.fillStyle='#dc2626';x.fillRect(435,18,Math.max(0,300*g.players[1].hp/100),16);
- x.fillStyle='#1e293b';x.font='bold 14px sans-serif';x.fillText('P1 '+g.players[0].hp+' HP',25,14);x.fillText('P2 '+g.players[1].hp+' HP',435,14);
- g.players.forEach((p,i)=>{x.fillStyle=p.flash>0?'#fff':i===0?'#2563eb':'#dc2626';x.fillRect(p.x,p.y,34,60);x.fillStyle='#fff';x.fillRect(p.x+7,p.y+10,6,6);x.fillRect(p.x+21,p.y+10,6,6);x.fillStyle='#0f172a';x.fillRect(p.x+(p.face===1?28:-10),p.y+30,16,7)});
- (g.shots||[]).forEach(s=>{x.fillStyle='#f59e0b';x.beginPath();x.arc(s.x,s.y,7,0,Math.PI*2);x.fill()});
- if(g.status&&g.status.includes('wins')){x.fillStyle='rgba(15,23,42,.72)';x.fillRect(180,145,400,90);x.fillStyle='white';x.font='bold 30px sans-serif';x.textAlign='center';x.fillText(g.status,380,200);x.textAlign='left'}
+ const cv=$('fightCanvas');if(!cv)return;const c=cv.getContext('2d');
+ const me=g.myRole==='P1'?g.players[0]:g.players[1];g.camera=Math.max(0,Math.min(FIGHT_WORLD-FIGHT_W,me.x-FIGHT_W*.42));
+ const cam=g.camera;
+ const grad=c.createLinearGradient(0,0,0,FIGHT_H);grad.addColorStop(0,'#0b1737');grad.addColorStop(.55,'#244c78');grad.addColorStop(1,'#f59e0b');c.fillStyle=grad;c.fillRect(0,0,FIGHT_W,FIGHT_H);
+ for(let i=0;i<65;i++){const px=((i*173-cam*.22)%FIGHT_W+FIGHT_W)%FIGHT_W,py=(i*83)%300;c.fillStyle='rgba(255,255,255,.55)';c.fillRect(px,py,2,2)}
+ c.fillStyle='rgba(15,23,42,.32)';for(let i=0;i<9;i++){const px=((i*190-cam*.42)%1100+1100)%1100;c.beginPath();c.moveTo(px,390);c.lineTo(px+90,220+(i%3)*28);c.lineTo(px+190,390);c.fill()}
+ FIGHT_PLATFORMS.forEach(p=>{const px=p.x-cam;if(px+p.w<0||px>FIGHT_W)return;c.fillStyle='#334155';c.fillRect(px,p.y,p.w,18);c.fillStyle='#34d399';c.fillRect(px,p.y,p.w,5);c.fillStyle='rgba(255,255,255,.18)';c.fillRect(px+8,p.y+8,Math.max(0,p.w-16),2)});
+ c.fillStyle='#0f172a';c.fillRect(0,0,FIGHT_W,70);c.fillStyle='#2563eb';c.fillRect(24,29,280*Math.max(0,g.players[0].hp)/100,15);c.fillStyle='#ef4444';c.fillRect(FIGHT_W-304,29,280*Math.max(0,g.players[1].hp)/100,15);
+ c.font='bold 17px system-ui';c.fillStyle='white';c.fillText('P1  '+g.players[0].hp+' HP',24,22);c.textAlign='right';c.fillText('P2  '+g.players[1].hp+' HP',FIGHT_W-24,22);c.textAlign='left';
+ g.players.forEach((p,i)=>drawStickFigure(c,p,i===0?'#60a5fa':'#fb7185',cam));
+ (g.shots||[]).forEach(s=>{c.fillStyle='#fde047';c.shadowColor='#f59e0b';c.shadowBlur=18;c.beginPath();c.arc(s.x-cam,s.y,9,0,Math.PI*2);c.fill();c.shadowBlur=0});
+ if(g.status&&g.status.includes('wins')){c.fillStyle='rgba(2,6,23,.78)';c.fillRect(240,205,480,110);c.fillStyle='white';c.textAlign='center';c.font='bold 34px system-ui';c.fillText(g.status,480,270);c.textAlign='left'}
+ const st=$('fightStatus');if(st)st.textContent=g.status;
 }
 function runFight(g){
  if(g.running)return;g.running=true;
  const tick=()=>{
   if(platformerRemoteGame!==g||!g.connected)return;
   const now=performance.now();
-  if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>45){g.channel.send({type:'fight-input',room:g.room,keys:g.keys});g.lastSend=now}
+  if(g.myRole==='P2'&&g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-input',room:g.room,keys:g.keys});g.lastSend=now}
   if(g.myRole==='P1'){
    const ps=g.players,inputs=[g.keys,g.remoteKeys];
-   ps.forEach((p,i)=>{const k=inputs[i]||{};p.vx=(k.left?-4:0)+(k.right?4:0);if(k.jump&&p.y>=300)p.vy=-12;p.vy+=.55;p.x=Math.max(0,Math.min(726,p.x+p.vx));p.y=Math.min(300,p.y+p.vy);if(p.y>=300)p.vy=0;if(p.vx)p.face=p.vx>0?1:-1;p.cd=Math.max(0,p.cd-1);p.flash=Math.max(0,p.flash-1);
-    const other=ps[1-i];if(k.sword&&p.cd===0){p.cd=24;if(Math.abs((p.x+17)-(other.x+17))<68&&Math.abs(p.y-other.y)<55){other.hp=Math.max(0,other.hp-12);other.flash=8}}
-    if(k.shot&&p.cd===0){p.cd=22;g.shots.push({x:p.x+17+p.face*20,y:p.y+30,vx:p.face*8,owner:i})}
+   ps.forEach((p,i)=>{
+    const k=inputs[i]||{},oldY=p.y;
+    p.vx=(k.left?-5.1:0)+(k.right?5.1:0);if(p.vx)p.face=p.vx>0?1:-1;
+    if(k.jump&&!p.jumpWasDown&&p.onGround){p.vy=-14;p.onGround=false}p.jumpWasDown=!!k.jump;
+    if(k.sword&&!p.swordWasDown&&p.swordCd<=0){p.attack=13;p.swordCd=27;p.attackHit=false}p.swordWasDown=!!k.sword;
+    if(k.shot&&!p.shotWasDown&&p.shotCd<=0){p.shotCd=42;g.shots.push({x:p.x+18+p.face*28,y:p.y+34,vx:p.face*10,owner:i})}p.shotWasDown=!!k.shot;
+    p.x=Math.max(0,Math.min(FIGHT_WORLD-40,p.x+p.vx));p.vy=Math.min(16,p.vy+.68);p.y+=p.vy;p.onGround=false;
+    for(const pl of FIGHT_PLATFORMS){if(p.vy>=0&&oldY+68<=pl.y+5&&p.y+68>=pl.y&&p.x+34>pl.x&&p.x<pl.x+pl.w){p.y=pl.y-68;p.vy=0;p.onGround=true}}
+    if(p.y>FIGHT_H+120){p.hp=Math.max(0,p.hp-18);p.x=i===0?120:620;p.y=100;p.vy=0}
+    p.swordCd=Math.max(0,p.swordCd-1);p.shotCd=Math.max(0,p.shotCd-1);p.flash=Math.max(0,p.flash-1);p.attack=Math.max(0,p.attack-1);
+    const other=ps[1-i];
+    if(p.attack>0&&!p.attackHit){
+     const reach=p.face===1?{l:p.x+15,r:p.x+88}:{l:p.x-54,r:p.x+19};
+     if(reach.r>other.x&&reach.l<other.x+36&&p.y+65>other.y&&p.y<other.y+70){other.hp=Math.max(0,other.hp-14);other.flash=9;p.attackHit=true;other.vx=p.face*7;other.vy=-4}
+    }
    });
-   g.shots=g.shots.filter(s=>{s.x+=s.vx;if(s.x<0||s.x>760)return false;const p=ps[1-s.owner];if(s.x>p.x&&s.x<p.x+34&&s.y>p.y&&s.y<p.y+60){p.hp=Math.max(0,p.hp-8);p.flash=8;return false}return true});
+   g.shots=g.shots.filter(s=>{s.x+=s.vx;if(s.x<0||s.x>FIGHT_WORLD)return false;const p=ps[1-s.owner];if(s.x>p.x&&s.x<p.x+36&&s.y>p.y&&s.y<p.y+70){p.hp=Math.max(0,p.hp-9);p.flash=8;p.vx=Math.sign(s.vx)*5;p.vy=-3;return false}return true});
    if(ps[0].hp<=0)g.status='Player 2 wins!';else if(ps[1].hp<=0)g.status='Player 1 wins!';
-   if(g.channel?.open&&now-g.lastSend>45){g.channel.send({type:'fight-state',room:g.room,players:ps,shots:g.shots,status:g.status});g.lastSend=now}
+   if(g.channel?.open&&now-g.lastSend>35){g.channel.send({type:'fight-state',room:g.room,players:ps,shots:g.shots,status:g.status});g.lastSend=now}
    drawFight(g);
   }
   if(g.status.includes('wins')){g.running=false;return}
