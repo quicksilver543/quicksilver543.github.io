@@ -233,7 +233,7 @@ async function loadMyProfile(){
  if(error){console.warn('Profile could not be loaded',error);return}
  if(data){S.me.name=data.display_name||S.me.user;S.me.bio=data.bio||'';S.me.avatarEmoji=data.avatar_emoji||'🙂';S.me.avatarColor=data.avatar_color||'#64748b';profileCache[data.id]=data;save();$('me').textContent=S.me.avatarEmoji;$('me').style.background=S.me.avatarColor;$('mn').textContent=S.me.name;render()}
 }
-function start(){$('login').classList.add('hide');$('app').classList.remove('hide');
+function start(){$('login').classList.add('hide');$('app').classList.remove('hide');setupTttInvites();
  $('me').textContent=S.me.avatarEmoji||S.me.name[0].toUpperCase();$('me').style.background=S.me.avatarColor||'';$('mn').textContent=S.me.name;$('mu').textContent='@'+S.me.user+' · syncing messages…';render();
  loadMyProfile();hydrateContacts();setupMessaging();syncAllMessages();syncGroups();
  loadPeer(()=>{
@@ -360,18 +360,93 @@ async function send(){const t=$('inp').value.trim();if(!t)return;const u=cur;let
 
 setInterval(()=>{if(cur&&$('st'))drawMsgs()},4000);
 const dlg=h=>{$('dlg').innerHTML=`<div class="card">${h}</div>`;$('dlg').classList.remove('hide');$('dlg').onclick=e=>{if(e.target.id==='dlg')$('dlg').classList.add('hide')}};
+
+let tttInviteChannel=null,tttRemoteRoom=null,tttRemoteGame=null;
+async function setupTttInvites(){
+ if(!S?.me?.id||tttInviteChannel)return;
+ tttInviteChannel=authClient.channel('ttt-invites-'+S.me.id);
+ tttInviteChannel.on('broadcast',{event:'invite'},({payload})=>{
+  if(!payload||payload.to!==S.me.id||payload.from===S.me.id)return;
+  dlg('<h2 style="margin:0">⭕ Tic-Tac-Toe invitation</h2><div>'+esc(payload.name||'A friend')+' (@'+esc(payload.username||'')+') wants to play.</div><button id="acceptTtt">Accept</button><button class="t" id="declineTtt">Not now</button>');
+  $('declineTtt').onclick=()=>$('dlg').classList.add('hide');
+  $('acceptTtt').onclick=async()=>{ $('acceptTtt').disabled=true;try{await joinRemoteTtt(payload.room,payload.from,payload.name||payload.username,'O')}catch(e){$('dlg').classList.add('hide');toast(e.message||'Could not join the game.')}};
+ });
+ tttInviteChannel.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.warn('Tic-Tac-Toe invite channel unavailable')});
+}
+async function joinRemoteTtt(room,opponentId,opponentName,myMark){
+ if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);
+ const ch=authClient.channel('ttt-room-'+room);
+ tttRemoteRoom=ch;tttRemoteGame={room,opponentId,opponentName,myMark,board:Array(9).fill(''),turn:'X',status:'Playing'};
+ ch.on('broadcast',{event:'move'},({payload})=>{
+  const g=tttRemoteGame;if(!g||!payload||payload.from!==g.opponentId||payload.mark===g.myMark)return;
+  if(payload.mark!==g.turn||!Number.isInteger(payload.cell)||payload.cell<0||payload.cell>8||g.board[payload.cell])return;
+  g.board[payload.cell]=payload.mark;g.turn=payload.mark==='X'?'O':'X';renderRemoteTtt();
+ });
+ ch.on('broadcast',{event:'restart'},({payload})=>{if(tttRemoteGame&&payload?.from===tttRemoteGame.opponentId){tttRemoteGame.board=Array(9).fill('');tttRemoteGame.turn='X';renderRemoteTtt()}});
+ await new Promise((resolve,reject)=>{ch.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not connect to the game room.'))})});
+ $('dlg').classList.add('hide');renderRemoteTtt();
+}
+function renderRemoteTtt(){
+ const g=tttRemoteGame;if(!g)return;
+ const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+ const winner=wins.map(w=>g.board[w[0]]&&g.board[w[0]]===g.board[w[1]]&&g.board[w[1]]===g.board[w[2]]?g.board[w[0]]:null).find(Boolean),full=g.board.every(Boolean);
+ const result=winner?(winner===g.myMark?'You win! 🎉':g.opponentName+' wins!'):full?'It’s a draw!':g.turn===g.myMark?'Your turn':'Waiting for '+g.opponentName+'…';
+ dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe · Online</h2><div class="sub">Playing '+esc(g.opponentName)+' · You are '+g.myMark+'</div><div class="gameBoard">'+g.board.map((v,i)=>'<button class="gameCell" data-cell="'+i+'" '+(v||winner||full||g.turn!==g.myMark?'disabled':'')+'>'+v+'</button>').join('')+'</div><div style="text-align:center;font-weight:600">'+result+'</div><button class="gameAction" id="restartRemote">Play again</button><button class="t" id="leaveRemote">Leave game</button></div>');
+ $('dlg').querySelectorAll('[data-cell]').forEach(b=>b.onclick=async()=>{const cell=Number(b.dataset.cell);if(!tttRemoteGame||g.turn!==g.myMark||g.board[cell]||winner||full)return;g.board[cell]=g.myMark;g.turn=g.myMark==='X'?'O':'X';renderRemoteTtt();await g.channel?.send?.({type:'broadcast',event:'move',payload:{from:S.me.id,mark:g.myMark,cell}})});
+ $('restartRemote').onclick=async()=>{g.board=Array(9).fill('');g.turn='X';renderRemoteTtt();if(tttRemoteRoom)await tttRemoteRoom.send({type:'broadcast',event:'restart',payload:{from:S.me.id}})};
+ $('leaveRemote').onclick=()=>{if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
+}
 function openGames(){
  let board=Array(9).fill(''),turn='X',guessTarget=Math.floor(Math.random()*100)+1,guessCount=0;
- const menu=()=>{dlg('<h2 style="margin:0">🎮 Mini Games</h2><div class="sub">Quick games to play while chatting.</div><div class="gameChoices"><button id="playTtt">⭕ Tic-Tac-Toe <div class="sub">Two players, taking turns on this device.</div></button><button id="playRps">✊ Rock Paper Scissors <div class="sub">Play against the computer.</div></button><button id="playGuess">🔢 Guess the Number <div class="sub">Try to find the secret number from 1–100.</div></button></div><button class="t" id="closeGames">Close</button>');
+ const menu=()=>{dlg('<h2 style="margin:0">🎮 Mini Games</h2><div class="sub">Quick games to play while chatting.</div><div class="gameChoices"><button id="playTtt">⭕ Tic-Tac-Toe <div class="sub">Choose local, bot, or online multiplayer.</div></button><button id="playRps">✊ Rock Paper Scissors <div class="sub">Play against the computer.</div></button><button id="playGuess">🔢 Guess the Number <div class="sub">Try to find the secret number from 1–100.</div></button></div><button class="t" id="closeGames">Close</button>');
   $('playTtt').onclick=ttt;$('playRps').onclick=rps;$('playGuess').onclick=guess;$('closeGames').onclick=()=>$('dlg').classList.add('hide')};
  const back=()=>{const b=$('gameBack');if(b)b.onclick=menu};
  function ttt(){
-  board=Array(9).fill('');turn='X';
-  const draw=()=>{const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]],winner=wins.map(w=>board[w[0]]&&board[w[0]]===board[w[1]]&&board[w[1]]===board[w[2]]?board[w[0]]:null).find(Boolean),full=board.every(Boolean);
-   $('gameContent').innerHTML='<div class="gameBoard">'+board.map((v,i)=>'<button class="gameCell" data-cell="'+i+'" '+(v||winner||full?'disabled':'')+'>'+v+'</button>').join('')+'</div><div style="text-align:center;font-weight:600">'+(winner?'🎉 '+winner+' wins!':full?'It is a draw!':turn+"'s turn")+'</div><button class="gameAction" id="resetTtt">Play again</button>';
-   $('gameContent').querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.cell);if(board[i]||winner||full)return;board[i]=turn;turn=turn==='X'?'O':'X';draw()});$('resetTtt').onclick=()=>{board=Array(9).fill('');turn='X';draw()};
-  };
-  dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe</h2><div class="sub">Take turns as X and O.</div><div id="gameContent"></div><button class="t" id="gameBack">← All games</button></div>');draw();back();
+  const mode=()=>{dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe</h2><div class="sub">Choose how you want to play.</div><div class="gameChoices"><button id="tttLocal">👥 Local two-player <div class="sub">Take turns on this device.</div></button><button id="tttBot">🤖 Play against a bot <div class="sub">You are X; the bot is O.</div></button><button id="tttOnline">🌐 Play a friend on another device <div class="sub">Invite one of your contacts.</div></button></div><button class="t" id="gameBack">← All games</button></div>');$('tttLocal').onclick=()=>startBoard('local');$('tttBot').onclick=()=>startBoard('bot');$('tttOnline').onclick=inviteFriend;$('gameBack').onclick=menu};
+  function startBoard(kind){
+   board=Array(9).fill('');turn='X';
+   const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+   const winner=()=>wins.map(w=>board[w[0]]&&board[w[0]]===board[w[1]]&&board[w[1]]===board[w[2]]?board[w[0]]:null).find(Boolean);
+   const botMove=()=>{
+    const w=winner();if(w||board.every(Boolean))return;
+    const find=(mark)=>wins.map(line=>{const cells=line.filter(i=>board[i]===mark);const empty=line.filter(i=>!board[i]);return cells.length===2&&empty.length===1?empty[0]:null}).find(x=>x!==null&&x!==undefined);
+    let move=find('O');if(move===undefined)move=find('X');
+    if(move===undefined&&!board[4])move=4;
+    if(move===undefined){const corners=[0,2,6,8].filter(i=>!board[i]);if(corners.length)move=corners[Math.floor(Math.random()*corners.length)]}
+    if(move===undefined){const empty=board.map((v,i)=>v?'':i).filter(v=>v!=='');move=empty[Math.floor(Math.random()*empty.length)]}
+    if(move!==undefined){board[move]='O';turn='X';draw()}
+   };
+   const draw=()=>{
+    const w=winner(),full=board.every(Boolean);
+    $('gameContent').innerHTML='<div class="gameBoard">'+board.map((v,i)=>'<button class="gameCell" data-cell="'+i+'" '+(v||w||full||kind==='bot'&&turn==='O'?'disabled':'')+'>'+v+'</button>').join('')+'</div><div style="text-align:center;font-weight:600">'+(w?(w==='X'?'X wins! 🎉':'O wins! 🤖'):full?'It’s a draw!':kind==='bot'?(turn==='X'?'Your turn (X)':'Bot is thinking…'):turn+"'s turn")+'</div><button class="gameAction" id="resetTtt">Play again</button>';
+    $('gameContent').querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.cell);if(board[i]||w||full||turn!=='X'&&kind==='bot')return;board[i]=turn;turn=turn==='X'?'O':'X';draw();if(kind==='bot'&&turn==='O')setTimeout(botMove,300)});
+    $('resetTtt').onclick=()=>{board=Array(9).fill('');turn='X';draw()};
+   };
+   dlg('<div class="gamePanel"><h2 style="margin:0">⭕ Tic-Tac-Toe · '+(kind==='bot'?'Vs Bot':'Local')+'</h2><div class="sub">'+(kind==='bot'?'You are X and the bot is O.':'Two players share this device.')+'</div><div id="gameContent"></div><button class="t" id="gameBack">← Game modes</button></div>');draw();$('gameBack').onclick=mode;
+  }
+  async function inviteFriend(){
+   const contacts=Object.values(S.contacts||{}).filter(c=>c.id&&c.id!==S.me.id);
+   if(!contacts.length){dlg('<h2 style="margin:0">Play online</h2><div class="sub">Add a contact first, then you can invite them to a game.</div><button class="t" id="gameBack">← Game modes</button>');$('gameBack').onclick=mode;return}
+   dlg('<h2 style="margin:0">Invite a friend</h2><div class="sub">Choose a contact to challenge. They must be online in the app to receive the invitation.</div><div class="gameChoices">'+contacts.map(c=>'<button data-invite="'+esc(c.id)+'">🎮 '+esc(c.name)+' <div class="sub">@'+esc(c.user)+'</div></button>').join('')+'</div><div id="inviteStatus" class="sub"></div><button class="t" id="gameBack">← Game modes</button>');
+   $('gameBack').onclick=mode;
+   $('dlg').querySelectorAll('[data-invite]').forEach(b=>b.onclick=async()=>{
+    const c=contacts.find(x=>x.id===b.dataset.invite);if(!c)return;
+    b.disabled=true;$('inviteStatus').textContent='Connecting…';
+    try{
+     const room=(crypto.randomUUID?crypto.randomUUID():uid()+uid()).replace(/-/g,'');
+     const ch=authClient.channel('ttt-room-'+room);tttRemoteRoom=ch;
+     await new Promise((resolve,reject)=>{ch.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('Could not open a game room.'))})});
+     tttRemoteGame={room,opponentId:c.id,opponentName:c.name,myMark:'X',board:Array(9).fill(''),turn:'X',channel:ch};
+     const invite=await tttInviteChannel.send({type:'broadcast',event:'invite',payload:{room,from:S.me.id,to:c.id,name:S.me.name,username:S.me.user}});
+     if(invite!=='ok')throw new Error('Could not send the invitation. Make sure your friend is online.');
+     $('inviteStatus').textContent='Invitation sent to '+c.name+'. Waiting for them to accept…';
+     dlg('<div class="gamePanel"><h2 style="margin:0">Invitation sent</h2><div class="sub">Waiting for '+esc(c.name)+' to accept…</div><button class="t" id="cancelInvite">Cancel</button></div>');
+     $('cancelInvite').onclick=()=>{if(tttRemoteRoom)authClient.removeChannel(tttRemoteRoom);tttRemoteRoom=null;tttRemoteGame=null;$('dlg').classList.add('hide')};
+     renderRemoteTtt();
+    }catch(e){$('inviteStatus').textContent=e.message||'Could not send invite.';b.disabled=false}
+   });
+  }
+  mode();
  }
  function rps(){
   dlg('<div class="gamePanel"><h2 style="margin:0">✊ Rock Paper Scissors</h2><div class="sub">Choose one to play against the computer.</div><div style="display:flex;gap:8px;justify-content:center"><button class="gameAction" data-rps="Rock">✊</button><button class="gameAction" data-rps="Paper">✋</button><button class="gameAction" data-rps="Scissors">✌️</button></div><div id="rpsResult" style="text-align:center;min-height:48px;font-weight:600">Make your move!</div><button class="t" id="gameBack">← All games</button></div>');
