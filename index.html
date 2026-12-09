@@ -796,36 +796,45 @@ function renderFight(g){
 }
 function drawStickFigure(ctx,p,color,camera){
  const sx=p.x-camera,sy=p.y,center=sx+18,now=performance.now();
- const moving=Math.abs(p.vx||0)>.2||p.dashTimer>0,dir=p.face||1;
- const phase=now/(moving?105:330)+(p.x*.035)*(dir||1);
- const stride=moving?Math.sin(phase):0,lift=moving?Math.max(0,Math.cos(phase)):0;
- const bob=p.onGround?(moving?Math.max(0,Math.cos(phase*2))*2.5:Math.sin(now/420+sx*.02)*.7):0;
+ const dir=p.face||1,speed=Math.abs(p.vx||0),moving=speed>.2||p.dashTimer>0;
+ const backward=moving&&((p.vx||0)*dir)<-.2&&p.dashTimer<=0;
+ const speedRatio=Math.min(1,speed/5.1);
+ // A position-independent cycle: forward running is quicker and backpedaling has shorter steps.
+ const phase=now*(moving?(backward?.0095:.0105+speedRatio*.003):.0022);
+ const strideSize=backward?17:28;
+ const legPose=(offset)=>{
+  const a=phase+offset,s=Math.sin(a),lift=Math.max(0,Math.cos(a));
+  return {knee:{x:center+s*(backward?8:13),y:sy+76-lift*5},foot:{x:center+s*strideSize,y:sy+91-lift*(backward?6:13)},s,lift};
+ };
+ const leftLeg=legPose(0),rightLeg=legPose(Math.PI);
+ const bob=p.onGround?(moving?(backward?Math.max(0,Math.cos(phase*2))*1.5:Math.max(0,Math.cos(phase*2))*3):Math.sin(now/420+sx*.02)*.7):0;
  const attacking=p.attack>0,base=p.color||color||'#38bdf8';
- // Tall, simple stickman: head, straight torso, two arms and two long legs.
  const shoulderY=sy+31,hipY=sy+66;
- const armSwing=moving?stride*11:Math.sin(now/420+sx*.02)*1.5;
- const backHand={x:center-21-armSwing,y:sy+53+Math.max(0,-stride)*3};
- const frontHand={x:center+dir*(attacking?40:22)+armSwing*.4,y:sy+(attacking?43:52)-Math.max(0,stride)*3};
- const kneeL={x:center-10+stride*8,y:sy+76-(moving?lift*5:0)};
- const footL={x:center-13+stride*22,y:sy+(moving?88-lift*10:91)};
- const kneeR={x:center+10-stride*8,y:sy+76-(moving?Math.max(0,-Math.cos(phase))*5:0)};
- const footR={x:center+13-stride*22,y:sy+(moving?88-Math.max(0,-Math.cos(phase))*10:91)};
+ // Arms swing opposite the legs; bent elbows make this read as a run, not a march.
+ const armAmount=moving?(backward?9:17):1.5;
+ const armLeft=Math.sin(phase+Math.PI)*armAmount,armRight=Math.sin(phase)*armAmount;
+ const elbowL={x:center-12+armLeft*.48,y:sy+43-Math.max(0,armLeft)*.12};
+ const handL={x:center-19+armLeft,y:sy+54-Math.max(0,armLeft)*.22};
+ const elbowR={x:center+12+armRight*.48,y:sy+43-Math.max(0,armRight)*.12};
+ const handR={x:center+19+armRight,y:sy+54-Math.max(0,armRight)*.22};
  ctx.save();ctx.translate(0,-bob);if(p.crouching){ctx.translate(0,22);ctx.scale(1,.76)}ctx.lineCap='round';ctx.lineJoin='round';
  const line=(x1,y1,x2,y2,w,stroke)=>{ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};
- // A clean colored halo behind the simple stickman.
+ // A clean team-color halo behind the simple stickman.
  ctx.save();ctx.globalAlpha=.9;ctx.shadowColor=base;ctx.shadowBlur=17;ctx.strokeStyle=base;ctx.lineWidth=13;
  line(center,sy+23,center,hipY,13,base);
- line(center,shoulderY,backHand.x,backHand.y,13,base);line(center,shoulderY,frontHand.x,frontHand.y,13,base);
- line(center-3,hipY,kneeL.x,kneeL.y,13,base);line(kneeL.x,kneeL.y,footL.x,footL.y,13,base);
- line(center+3,hipY,kneeR.x,kneeR.y,13,base);line(kneeR.x,kneeR.y,footR.x,footR.y,13,base);
+ line(center-4,shoulderY,elbowL.x,elbowL.y,13,base);line(elbowL.x,elbowL.y,handL.x,handL.y,13,base);
+ line(center+4,shoulderY,elbowR.x,elbowR.y,13,base);line(elbowR.x,elbowR.y,handR.x,handR.y,13,base);
+ line(center-3,hipY,leftLeg.knee.x,leftLeg.knee.y,13,base);line(leftLeg.knee.x,leftLeg.knee.y,leftLeg.foot.x,leftLeg.foot.y,13,base);
+ line(center+3,hipY,rightLeg.knee.x,rightLeg.knee.y,13,base);line(rightLeg.knee.x,rightLeg.knee.y,rightLeg.foot.x,rightLeg.foot.y,13,base);
  ctx.beginPath();ctx.arc(center,sy+12,10,0,Math.PI*2);ctx.stroke();ctx.restore();
- // Simple dark outline with a bright team-color center line.
  const stick=(x1,y1,x2,y2,w=6)=>{line(x1,y1,x2,y2,w+4,'#0b1220');line(x1,y1,x2,y2,w,p.flash>0?'#fff':base)};
- stick(center,sy+23,center,hipY,6);
- stick(center,shoulderY,backHand.x,backHand.y,5.5);stick(center,shoulderY,frontHand.x,frontHand.y,5.5);
- stick(center-3,hipY,kneeL.x,kneeL.y,6);stick(kneeL.x,kneeL.y,footL.x,footL.y,5.5);
- stick(center+3,hipY,kneeR.x,kneeR.y,6);stick(kneeR.x,kneeR.y,footR.x,footR.y,5.5);
- // Plain circular head, no helmet or armor.
+ // Long, simple legs with alternating contact and passing poses.
+ stick(center-3,hipY,leftLeg.knee.x,leftLeg.knee.y,6);stick(leftLeg.knee.x,leftLeg.knee.y,leftLeg.foot.x,leftLeg.foot.y,5.5);
+ stick(center+3,hipY,rightLeg.knee.x,rightLeg.knee.y,6);stick(rightLeg.knee.x,rightLeg.knee.y,rightLeg.foot.x,rightLeg.foot.y,5.5);
+ stick(center,shoulderY,center,hipY,6);
+ stick(center-4,shoulderY,elbowL.x,elbowL.y,5.5);stick(elbowL.x,elbowL.y,handL.x,handL.y,5.5);
+ stick(center+4,shoulderY,elbowR.x,elbowR.y,5.5);stick(elbowR.x,elbowR.y,handR.x,handR.y,5.5);
+ // Plain circular head, no armor or extra details.
  ctx.fillStyle='#0b1220';ctx.beginPath();ctx.arc(center,sy+12,12,0,Math.PI*2);ctx.fill();
  ctx.fillStyle=p.flash>0?'#fff':base;ctx.beginPath();ctx.arc(center,sy+12,8.5,0,Math.PI*2);ctx.fill();
  if(moving&&p.onGround){ctx.save();ctx.globalAlpha=.35;line(center-dir*23,sy+89,center-dir*36,sy+89,2,base);ctx.restore()}
