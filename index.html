@@ -803,7 +803,7 @@ function drawStickFigure(ctx,p,color,camera){
  const phase=moving?now*(backward?.0085:.0125+speedRatio*.002):0;
  const strideSize=backward?12:25;
  const legPose=(offset)=>{
-  if(!moving)return {knee:{x:center+offset*0+2,y:sy+77},foot:{x:center+2,y:sy+91},s:0,lift:0};
+  if(!moving){const side=offset===0?-1:1;return {knee:{x:center+side*6,y:sy+77},foot:{x:center+side*8,y:sy+91},s:0,lift:0}}
   const a=phase+offset,s=Math.sin(a),lift=Math.max(0,Math.cos(a));
   const footLift=backward?lift*4:lift*10;
   const kneeBend=backward?lift*3:lift*7;
