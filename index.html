@@ -800,24 +800,26 @@ function drawStickFigure(ctx,p,color,camera){
  const backward=moving&&((p.vx||0)*dir)<-.2&&p.dashTimer<=0;
  const speedRatio=Math.min(1,speed/5.1);
  // A position-independent cycle: forward running is quicker and backpedaling has shorter steps.
- const phase=now*(moving?(backward?.0095:.0105+speedRatio*.003):.0022);
- const strideSize=backward?17:28;
+ const phase=now*(moving?(backward?.0085:.0125+speedRatio*.002):.0015);
+ const strideSize=backward?12:25;
  const legPose=(offset)=>{
   const a=phase+offset,s=Math.sin(a),lift=Math.max(0,Math.cos(a));
-  return {knee:{x:center+s*(backward?8:13),y:sy+76-lift*5},foot:{x:center+s*strideSize,y:sy+91-lift*(backward?6:13)},s,lift};
+  const footLift=backward?lift*4:lift*10;
+  const kneeBend=backward?lift*3:lift*7;
+  return {knee:{x:center+s*(backward?7:12),y:sy+76-kneeBend},foot:{x:center+s*strideSize,y:sy+91-footLift},s,lift};
  };
  const leftLeg=legPose(0),rightLeg=legPose(Math.PI);
  const bob=p.onGround?(moving?(backward?Math.max(0,Math.cos(phase*2))*1.5:Math.max(0,Math.cos(phase*2))*3):Math.sin(now/420+sx*.02)*.7):0;
  const attacking=p.attack>0,base=p.color||color||'#38bdf8';
  const shoulderY=sy+31,hipY=sy+66;
  // Arms swing opposite the legs; bent elbows make this read as a run, not a march.
- const armAmount=moving?(backward?9:17):1.5;
+ const armAmount=moving?(backward?7:15):1.2;
  const armLeft=Math.sin(phase+Math.PI)*armAmount,armRight=Math.sin(phase)*armAmount;
  const elbowL={x:center-12+armLeft*.48,y:sy+43-Math.max(0,armLeft)*.12};
  const handL={x:center-19+armLeft,y:sy+54-Math.max(0,armLeft)*.22};
  const elbowR={x:center+12+armRight*.48,y:sy+43-Math.max(0,armRight)*.12};
  const handR={x:center+19+armRight,y:sy+54-Math.max(0,armRight)*.22};
- ctx.save();ctx.translate(0,-bob);if(p.crouching){ctx.translate(0,22);ctx.scale(1,.76)}ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.save();ctx.translate(0,-bob);if(p.crouching){const groundY=sy+91;ctx.translate(0,groundY);ctx.scale(1,.72);ctx.translate(0,-groundY)}ctx.lineCap='round';ctx.lineJoin='round';
  const line=(x1,y1,x2,y2,w,stroke)=>{ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};
  // A clean team-color halo behind the simple stickman.
  ctx.save();ctx.globalAlpha=.9;ctx.shadowColor=base;ctx.shadowBlur=17;ctx.strokeStyle=base;ctx.lineWidth=13;
