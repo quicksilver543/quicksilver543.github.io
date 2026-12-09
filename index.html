@@ -819,10 +819,10 @@ function drawStickFigure(ctx,p,color,camera){
  // Arms swing opposite the legs; bent elbows make this read as a run, not a march.
  const armAmount=crouch?0:(moving?(backward?7:15):0);
  const armLeft=Math.sin(phase+Math.PI)*armAmount,armRight=Math.sin(phase)*armAmount;
- const elbowL={x:center-12+armLeft*.48,y:sy+43+bodyDrop-Math.max(0,armLeft)*.12};
- const handL={x:center-19+armLeft,y:sy+54+bodyDrop-Math.max(0,armLeft)*.22};
- const elbowR={x:center+12+armRight*.48,y:sy+43+bodyDrop-Math.max(0,armRight)*.12};
- const handR={x:center+19+armRight,y:sy+54+bodyDrop-Math.max(0,armRight)*.22};
+ const elbowL={x:center-(crouch?9:12)+armLeft*.48,y:sy+(crouch?49:43)+bodyDrop-Math.max(0,armLeft)*.12};
+ const handL={x:center-(crouch?12:19)+armLeft,y:sy+(crouch?55:54)+bodyDrop-Math.max(0,armLeft)*.22};
+ const elbowR={x:center+(crouch?9:12)+armRight*.48,y:sy+(crouch?49:43)+bodyDrop-Math.max(0,armRight)*.12};
+ const handR={x:center+(crouch?12:19)+armRight,y:sy+(crouch?55:54)+bodyDrop-Math.max(0,armRight)*.22};
  ctx.save();ctx.translate(0,-bob);ctx.lineCap='round';ctx.lineJoin='round';
  const line=(x1,y1,x2,y2,w,stroke)=>{ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};
  // A clean team-color halo behind the simple stickman.
@@ -844,7 +844,8 @@ function drawStickFigure(ctx,p,color,camera){
  ctx.fillStyle='#0b1220';ctx.beginPath();ctx.arc(center,sy+12+bodyDrop,12,0,Math.PI*2);ctx.fill();
  ctx.fillStyle=p.flash>0?'#fff':base;ctx.beginPath();ctx.arc(center,sy+12+bodyDrop,8.5,0,Math.PI*2);ctx.fill();
  if(moving&&p.onGround){ctx.save();ctx.globalAlpha=.35;line(center-dir*23,sy+89,center-dir*36,sy+89,2,base);ctx.restore()}
- const aimX=(p.aimX??(p.x+dir*180))-camera,aimY=p.aimY??(sy+46),angle=Math.atan2(aimY-(sy+46),aimX-center),handX=center+Math.cos(angle)*25,handY=sy+46+Math.sin(angle)*25;
+ const aimBaseY=sy+46+bodyDrop;
+ const aimX=(p.aimX??(p.x+dir*180))-camera,aimY=p.aimY??aimBaseY,angle=Math.atan2(aimY-aimBaseY,aimX-center),handX=center+Math.cos(angle)*25,handY=aimBaseY+Math.sin(angle)*25;
  if(['sword','gun','explosive','spear','hammer','daggers','boomerang','freeze'].includes(p.weapon)||attacking){ctx.save();ctx.translate(handX,handY);ctx.rotate(angle);if(p.weapon==='sword'){
   ctx.rotate(attacking?-.85*Math.sin((p.attack/9)*Math.PI):moving?Math.sin(performance.now()/90)*.12:0);
   // Detailed steel blade with tapered point, central ridge and bright edge
