@@ -795,18 +795,18 @@ function renderFight(g){
  drawFight(g);
 }
 function drawStickFigure(ctx,p,color,camera){
- const sx=p.x-camera,sy=p.y,center=sx+18,phase=(p.vx||0)*.11;
- const moving=Math.abs(p.vx||0)>.2||p.dashTimer>0,step=moving?Math.sin(performance.now()/75+phase)*12:0;
- const armSwing=moving?Math.sin(performance.now()/75+phase)*10:0;
+ const sx=p.x-camera,sy=p.y,center=sx+18,phase=(p.vx||0)*.11,now=performance.now();
+ const moving=Math.abs(p.vx||0)>.2||p.dashTimer>0,step=moving?Math.sin(now/68+phase)*15:0,bob=p.onGround?(moving?Math.abs(Math.cos(now/68+phase))*2.5:Math.sin(now/360+sx*.02)*1.4):0;
+ const armSwing=moving?Math.sin(now/68+phase)*13:Math.sin(now/330+sx*.02)*2;
  const attacking=p.attack>0,dir=p.face||1;
- ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=p.flash>0?'#fff':(p.color||color);ctx.lineWidth=7;
+ ctx.save();ctx.translate(0,-bob);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=p.flash>0?'#fff':(p.color||color);ctx.lineWidth=7;
  ctx.beginPath();ctx.arc(center,sy+12,10,0,Math.PI*2);ctx.stroke();
  ctx.lineWidth=8;
  ctx.beginPath();ctx.moveTo(center,sy+24);ctx.lineTo(center,sy+61);ctx.stroke();
- ctx.beginPath();ctx.moveTo(center,sy+34);ctx.lineTo(center-17,sy+52+armSwing*.4);ctx.stroke();
- ctx.beginPath();ctx.moveTo(center,sy+34);ctx.lineTo(center+dir*(attacking?37:19),sy+48-(attacking?9:armSwing*.4));ctx.stroke();
- ctx.beginPath();ctx.moveTo(center,sy+61);ctx.lineTo(center-12+step,sy+89);ctx.stroke();
- ctx.beginPath();ctx.moveTo(center,sy+61);ctx.lineTo(center+12-step,sy+89);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+34);ctx.lineTo(center-19,sy+52+armSwing*.5);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+34);ctx.lineTo(center+dir*(attacking?42:22),sy+48-(attacking?14:armSwing*.5));ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+61);ctx.lineTo(center-12+step,sy+(p.onGround?89:78));ctx.stroke();
+ ctx.beginPath();ctx.moveTo(center,sy+61);ctx.lineTo(center+12-step,sy+(p.onGround?89:78));ctx.stroke();
  const aimX=(p.aimX??(p.x+dir*180))-camera,aimY=p.aimY??(sy+46),angle=Math.atan2(aimY-(sy+46),aimX-center),handX=center+Math.cos(angle)*25,handY=sy+46+Math.sin(angle)*25;
  if(['sword','gun','explosive','spear','hammer','daggers','boomerang','freeze'].includes(p.weapon)||attacking){ctx.save();ctx.translate(handX,handY);ctx.rotate(angle);if(p.weapon==='sword'){
   ctx.rotate(attacking?-.85*Math.sin((p.attack/9)*Math.PI):moving?Math.sin(performance.now()/90)*.12:0);
@@ -819,7 +819,14 @@ function drawStickFigure(ctx,p,color,camera){
   ctx.fillStyle='#78350f';ctx.fillRect(-13,-3,13,6);ctx.strokeStyle='#d6a66a';ctx.lineWidth=1;for(let q=-10;q<0;q+=4){ctx.beginPath();ctx.moveTo(q,-3);ctx.lineTo(q+3,3);ctx.stroke()}
   ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(-15,0,4,0,Math.PI*2);ctx.fill();ctx.stroke();
   if(attacking){ctx.strokeStyle='rgba(250,204,21,.7)';ctx.lineWidth=5;ctx.beginPath();ctx.arc(24,0,46,-.55,.55);ctx.stroke()}
- }else if(p.weapon==='spear'){ctx.strokeStyle='#cbd5e1';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(64,0);ctx.stroke();ctx.fillStyle='#94a3b8';ctx.beginPath();ctx.moveTo(64,0);ctx.lineTo(53,-6);ctx.lineTo(53,6);ctx.closePath();ctx.fill()}else if(p.weapon==='hammer'){ctx.strokeStyle='#78350f';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(32,0);ctx.stroke();ctx.fillStyle='#94a3b8';ctx.fillRect(28,-12,18,24);ctx.strokeStyle='#e2e8f0';ctx.strokeRect(28,-12,18,24)}else if(p.weapon==='daggers'){ctx.fillStyle='#cbd5e1';ctx.beginPath();ctx.moveTo(4,-5);ctx.lineTo(29,-2);ctx.lineTo(4,1);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(4,5);ctx.lineTo(29,8);ctx.lineTo(4,11);ctx.closePath();ctx.fill()}else if(p.weapon==='boomerang'){ctx.strokeStyle='#f59e0b';ctx.lineWidth=7;ctx.beginPath();ctx.arc(17,0,15,-1.1,1.1);ctx.stroke()}else if(p.weapon==='freeze'){ctx.strokeStyle='#67e8f9';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(2,0);ctx.lineTo(38,0);ctx.stroke();ctx.fillStyle='#cffafe';ctx.fillRect(34,-7,8,14)}else if(p.weapon==='explosive'){ctx.fillStyle='#fb923c';ctx.strokeStyle='#ffedd5';ctx.lineWidth=2;ctx.beginPath();ctx.arc(17,0,9,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fde68a';ctx.fillRect(13,-13,8,5)}else if(p.weapon==='gun'){ctx.translate(-(p.weaponAnim||0)*1.5,0);ctx.fillStyle='#1e293b';ctx.strokeStyle='#7dd3fc';ctx.lineWidth=2;ctx.fillRect(0,-7,34,14);ctx.strokeRect(0,-7,34,14);ctx.fillStyle='#38bdf8';ctx.fillRect(22,-4,15,8);ctx.fillStyle='#475569';ctx.fillRect(7,6,10,12);ctx.fillStyle='#a5f3fc';ctx.fillRect(5,-3,7,6)}ctx.restore();}
+ }else if(p.weapon==='spear'){ctx.strokeStyle='#cbd5e1';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(64,0);ctx.stroke();ctx.fillStyle='#94a3b8';ctx.beginPath();ctx.moveTo(64,0);ctx.lineTo(53,-6);ctx.lineTo(53,6);ctx.closePath();ctx.fill()}else if(p.weapon==='hammer'){ctx.strokeStyle='#78350f';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(32,0);ctx.stroke();ctx.fillStyle='#94a3b8';ctx.fillRect(28,-12,18,24);ctx.strokeStyle='#e2e8f0';ctx.strokeRect(28,-12,18,24)}else if(p.weapon==='daggers'){
+   // One dagger in each hand, with alternating cross-body attack arcs.
+   const phase=attacking?Math.sin((1-p.attack/6)*Math.PI*2):Math.sin(now/190+sx*.025)*.08;
+   function drawDagger(x,y,rotation){ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.fillStyle='#78350f';ctx.fillRect(-11,-3,13,6);ctx.strokeStyle='#fbbf24';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(1,-7);ctx.lineTo(1,7);ctx.stroke();ctx.fillStyle='#cbd5e1';ctx.strokeStyle='#f8fafc';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(2,-4);ctx.lineTo(29,0);ctx.lineTo(2,4);ctx.closePath();ctx.fill();ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.moveTo(5,-1);ctx.lineTo(24,0);ctx.stroke();ctx.restore()}
+   drawDagger(-40,13, -.25+phase*.55);
+   drawDagger(0,0, attacking?-.7-phase*.5:.25);
+   if(attacking){ctx.save();ctx.globalAlpha=.75;ctx.strokeStyle='#a5f3fc';ctx.lineWidth=3;ctx.beginPath();ctx.arc(5,5,39,-.9,.05);ctx.stroke();ctx.beginPath();ctx.arc(-28,12,36,-.15,.85);ctx.stroke();ctx.restore()}
+ }else if(p.weapon==='boomerang'){ctx.strokeStyle='#f59e0b';ctx.lineWidth=7;ctx.beginPath();ctx.arc(17,0,15,-1.1,1.1);ctx.stroke()}else if(p.weapon==='freeze'){ctx.strokeStyle='#67e8f9';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(2,0);ctx.lineTo(38,0);ctx.stroke();ctx.fillStyle='#cffafe';ctx.fillRect(34,-7,8,14)}else if(p.weapon==='explosive'){ctx.fillStyle='#fb923c';ctx.strokeStyle='#ffedd5';ctx.lineWidth=2;ctx.beginPath();ctx.arc(17,0,9,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#fde68a';ctx.fillRect(13,-13,8,5)}else if(p.weapon==='gun'){ctx.translate(-(p.weaponAnim||0)*1.5,0);ctx.fillStyle='#1e293b';ctx.strokeStyle='#7dd3fc';ctx.lineWidth=2;ctx.fillRect(0,-7,34,14);ctx.strokeRect(0,-7,34,14);ctx.fillStyle='#38bdf8';ctx.fillRect(22,-4,15,8);ctx.fillStyle='#475569';ctx.fillRect(7,6,10,12);ctx.fillStyle='#a5f3fc';ctx.fillRect(5,-3,7,6)}ctx.restore();}
  if(p.shieldActive&&!p.shieldBroken){ctx.save();ctx.translate(center+(p.face||1)*27,sy+49);ctx.strokeStyle='rgba(125,211,252,.95)';ctx.fillStyle='rgba(56,189,248,.20)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,0,34,-1.15,1.15);ctx.lineTo(0,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
  if(p.dashTimer>0){ctx.strokeStyle='rgba(125,211,252,.45)';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(center-(p.face||1)*42,sy+45);ctx.lineTo(center-(p.face||1)*14,sy+45);ctx.stroke()}
  if(attacking&&p.weapon==='sword'){ctx.strokeStyle='rgba(250,204,21,.35)';ctx.lineWidth=10;ctx.beginPath();ctx.arc(center,sy+46,52,angle-.45,angle+.45);ctx.stroke()}
