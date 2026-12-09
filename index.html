@@ -819,10 +819,11 @@ function drawStickFigure(ctx,p,color,camera){
  // Arms swing opposite the legs; bent elbows make this read as a run, not a march.
  const armAmount=crouch?0:(moving?(backward?7:15):0);
  const armLeft=Math.sin(phase+Math.PI)*armAmount,armRight=Math.sin(phase)*armAmount;
- const elbowL={x:center-(crouch?9:12)+armLeft*.48,y:sy+(crouch?49:43)+bodyDrop-Math.max(0,armLeft)*.12};
- const handL={x:center-(crouch?12:19)+armLeft,y:sy+(crouch?55:54)+bodyDrop-Math.max(0,armLeft)*.22};
- const elbowR={x:center+(crouch?9:12)+armRight*.48,y:sy+(crouch?49:43)+bodyDrop-Math.max(0,armRight)*.12};
- const handR={x:center+(crouch?12:19)+armRight,y:sy+(crouch?55:54)+bodyDrop-Math.max(0,armRight)*.22};
+ // Keep arm segment lengths steady during the running swing.
+ const elbowL={x:center-(crouch?9:12)+armLeft*.28,y:sy+(crouch?49:43)+bodyDrop+armLeft*.12};
+ const handL={x:center-(crouch?12:20)+armLeft*.52,y:sy+(crouch?55:54)+bodyDrop+armLeft*.2};
+ const elbowR={x:center+(crouch?9:12)+armRight*.28,y:sy+(crouch?49:43)+bodyDrop+armRight*.12};
+ const handR={x:center+(crouch?12:20)+armRight*.52,y:sy+(crouch?55:54)+bodyDrop+armRight*.2};
  ctx.save();ctx.translate(0,-bob);ctx.lineCap='round';ctx.lineJoin='round';
  const line=(x1,y1,x2,y2,w,stroke)=>{ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()};
  // A clean team-color halo behind the simple stickman.
